@@ -1,4 +1,8 @@
 import { beforeAll, afterAll, afterEach } from "vitest";
+import {
+  ElementHandlers,
+  HTMLRewriter as WasmHTMLRewriter,
+} from "html-rewriter-wasm";
 import { setupServer } from "msw/node";
 
 /**
@@ -21,6 +25,9 @@ declare global {
   var atob: (data: string) => string;
   var btoa: (data: string) => string;
 }
+
+// The largest value that KV stores
+const MAX_KV_VALUE_BYTES = 25 * 1024 * 1024;
 
 /**
  * Mock KV namespace implementation
@@ -46,10 +53,11 @@ class MockKV {
   }
 
   async put(key: string, value: any) {
-    this.store.set(
-      key,
-      typeof value === "string" ? value : JSON.stringify(value),
-    );
+    const text = typeof value === "string" ? value : JSON.stringify(value);
+    if (Buffer.byteLength(text) > MAX_KV_VALUE_BYTES) {
+      throw new Error("KV PUT failed: 413 Value length exceeds limit");
+    }
+    this.store.set(key, text);
     return undefined; // Match CF Workers KV behavior
   }
 
@@ -114,6 +122,42 @@ class MockCache implements Cache {
   }
 }
 
+/**
+ * HTMLRewriter implementation
+ * Runs the parser that Cloudflare Workers uses, compiled to WebAssembly
+ */
+class NodeHTMLRewriter {
+  private elementHandlers: Array<[string, ElementHandlers]> = [];
+
+  on(selector: string, handlers: ElementHandlers) {
+    this.elementHandlers.push([selector, handlers]);
+    return this;
+  }
+
+  transform(response: Response): Response {
+    const { elementHandlers } = this;
+    return new Response(
+      new ReadableStream({
+        async start(controller) {
+          const rewriter = new WasmHTMLRewriter((chunk) =>
+            controller.enqueue(chunk.slice()),
+          );
+          for (const [selector, handlers] of elementHandlers) {
+            rewriter.on(selector, handlers);
+          }
+          try {
+            await rewriter.write(new Uint8Array(await response.arrayBuffer()));
+            await rewriter.end();
+          } finally {
+            rewriter.free();
+          }
+          controller.close();
+        },
+      }),
+    );
+  }
+}
+
 // Create MSW server for mocking external requests
 export const server = setupServer();
 
@@ -127,6 +171,8 @@ beforeAll(() => {
     default: new MockCache(),
     open: async () => new MockCache(),
   } as unknown as CacheStorage;
+
+  global.HTMLRewriter = NodeHTMLRewriter as unknown as typeof HTMLRewriter;
 
   // Mock crypto for generating random values
   if (!global.crypto) {

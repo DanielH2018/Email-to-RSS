@@ -1,53 +1,72 @@
 import { EmailData, FeedConfig, FeedMetadata, FeedList, EmailMetadata } from '../types';
 
+// Bounds the KV reads that one delivery spends on relisting lost emails
+const MAX_RECOVERED_EMAILS = 20;
+
 /**
- * Store email data in KV
+ * Store an email in KV and list it in the feed's metadata.
+ *
+ * Storing the same email again changes nothing, so a failed delivery can be
+ * retried. The metadata is one shared value with no locking, so two deliveries
+ * at once can drop each other's entry. Each call therefore also relists stored
+ * emails that the metadata has lost.
  */
 export async function storeEmail(
   kv: KVNamespace,
   feedId: string,
-  emailData: EmailData
-): Promise<string> {
-  // Generate a unique key for this email
-  const timestamp = Date.now();
-  const key = `feed:${feedId}:email:${timestamp}`;
-  
-  // Store the email content
+  emailData: EmailData & { id: string }
+): Promise<void> {
+  const key = `feed:${feedId}:${emailData.id}`;
   await kv.put(key, JSON.stringify(emailData));
-  
-  // Update the feed's metadata (list of emails)
-  await updateFeedMetadata(kv, feedId, {
-    key,
-    subject: emailData.subject,
-    receivedAt: timestamp
-  });
-  
-  return key;
+
+  const metadata = (await getFeedMetadata(kv, feedId)) || { emails: [] };
+  const listed = new Set(metadata.emails.map((entry) => entry.key));
+  const lost = (await listEmailKeys(kv, feedId)).filter(
+    (storedKey) => storedKey !== key && !listed.has(storedKey)
+  );
+
+  const added = await Promise.all(
+    lost.slice(0, MAX_RECOVERED_EMAILS).map(async (lostKey) => {
+      const lostEmail = await getEmailData(kv, lostKey);
+      return lostEmail && toEmailMetadata(lostKey, lostEmail);
+    })
+  );
+  if (!listed.has(key)) {
+    added.unshift(toEmailMetadata(key, emailData));
+  }
+
+  const entries = added.filter((entry) => entry !== null);
+  if (entries.length > 0) {
+    metadata.emails.unshift(...entries);
+    await kv.put(`feed:${feedId}:metadata`, JSON.stringify(metadata));
+  }
+}
+
+function toEmailMetadata(key: string, emailData: EmailData): EmailMetadata {
+  return { key, subject: emailData.subject, receivedAt: emailData.receivedAt };
 }
 
 /**
- * Update feed metadata with a new email
+ * List the keys of all the emails stored for a feed. Returns none when KV
+ * refuses, because the free plan has a small daily quota of list operations.
  */
-async function updateFeedMetadata(
-  kv: KVNamespace,
-  feedId: string,
-  emailMetadata: EmailMetadata
-): Promise<void> {
-  const feedMetadataKey = `feed:${feedId}:metadata`;
-  const existingMetadata = await kv.get(feedMetadataKey, { type: 'json' }) as FeedMetadata | null;
-  
-  const metadata: FeedMetadata = existingMetadata || { emails: [] };
-  
-  // Add new email to the beginning of the list
-  metadata.emails.unshift(emailMetadata);
-  
-  // Keep only the last 50 emails in the metadata
-  if (metadata.emails.length > 50) {
-    metadata.emails = metadata.emails.slice(0, 50);
+async function listEmailKeys(kv: KVNamespace, feedId: string): Promise<string[]> {
+  const prefix = `feed:${feedId}:`;
+  const names: string[] = [];
+  let cursor: string | undefined;
+  try {
+    do {
+      const page = await kv.list({ prefix, cursor });
+      names.push(...page.keys.map((entry) => entry.name));
+      cursor = page.list_complete ? undefined : page.cursor;
+    } while (cursor);
+  } catch (error) {
+    console.error(`Could not list the stored emails of feed ${feedId}:`, error);
+    return [];
   }
-  
-  // Store updated metadata
-  await kv.put(feedMetadataKey, JSON.stringify(metadata));
+  return names.filter(
+    (name) => name !== `${prefix}config` && name !== `${prefix}metadata`
+  );
 }
 
 /**

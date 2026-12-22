@@ -348,6 +348,25 @@ describe("Admin Routes", () => {
     });
 
     describe("Email Management", () => {
+      it("should show a large email in a sandboxed frame", async () => {
+        const authCookie = await loginAndGetCookie();
+        const content = `<p class="x">${"word ".repeat(100_000)}</p>`;
+        await mockEnv.EMAIL_STORAGE.put(
+          "feed:apple.mountain.42:1",
+          JSON.stringify({ subject: "Big", from: "a", content, receivedAt: 1 }),
+        );
+
+        const res = await request("/admin/emails/feed:apple.mountain.42:1", {
+          headers: { Cookie: authCookie },
+        });
+
+        expect(res.status).toBe(200);
+        const [frame] = (await res.text()).match(/<iframe[^>]*>/) || [];
+        expect(frame).toContain("&lt;p class=&quot;x&quot;&gt;word ");
+        expect(frame).toContain('sandbox="allow-popups ');
+        expect(frame).not.toMatch(/allow-scripts|allow-same-origin/);
+      });
+
       it("should return JSON for email deletion when requested", async () => {
         const authCookie = await loginAndGetCookie();
         const formData = new FormData();

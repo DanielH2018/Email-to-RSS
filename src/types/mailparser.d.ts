@@ -2,7 +2,10 @@
 declare module 'buffer-polyfill' {
   global {
     var Buffer: {
-      from(data: string, encoding?: string): {
+      from(
+        data: string | ArrayBuffer | number[],
+        encoding?: string
+      ): Uint8Array & {
         toString(encoding?: string): string;
       };
     };

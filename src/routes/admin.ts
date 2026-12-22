@@ -2919,15 +2919,6 @@ app.get("/emails/:emailKey", async (c) => {
     </html>
   `;
 
-  // Properly encode the HTML content to handle Unicode characters
-  const encodedHtmlContent = (() => {
-    // Convert the string to UTF-8
-    const encoder = new TextEncoder();
-    const bytes = encoder.encode(htmlContent);
-    // Convert bytes to base64
-    return btoa(String.fromCharCode(...new Uint8Array(bytes)));
-  })();
-
   return c.html(
     layout(
       `Email: ${emailData.subject}`,
@@ -3161,7 +3152,8 @@ app.get("/emails/:emailKey", async (c) => {
               <div id="rendered-view" class="email-iframe-container">
                 <iframe
                   class="email-iframe"
-                  src="data:text/html;base64,${encodedHtmlContent}"
+                  sandbox="allow-popups allow-popups-to-escape-sandbox"
+                  srcdoc="${htmlContent}"
                 ></iframe>
               </div>
               <div id="raw-view" class="email-raw" style="display: none;">
