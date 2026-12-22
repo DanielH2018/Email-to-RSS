@@ -1,4 +1,21 @@
-import { EmailData } from '../types';
+import { EmailData } from "../types";
+import { EmailBody, renderEmailContent } from "./email-content";
+
+/** The fields this Worker reads from a ForwardEmail webhook payload. */
+export interface ForwardEmailPayload extends EmailBody {
+  recipients?: string[];
+  from?: {
+    value?: Array<{ address?: string; name?: string }>;
+    text?: string;
+  };
+  subject?: string;
+  date?: string;
+  messageId?: string;
+  headerLines?: Array<{ key: string; line: string }>;
+}
+
+// The subject is copied into the feed metadata, which every read loads.
+const MAX_SUBJECT_CHARS = 500;
 
 /**
  * Simple email parser specialized for ForwardEmail.net's webhook format
@@ -12,104 +29,108 @@ export class EmailParser {
   static extractFeedId(emailAddress: string): string | null {
     // Match pattern for noun1.noun2.XY before the @ symbol
     const match = emailAddress.match(/^([a-z]+\.[a-z]+\.\d{2})@/i);
-    return match ? match[1] : null;
+    return match ? match[1].toLowerCase() : null;
   }
-  
+
   /**
    * Parse email data from ForwardEmail.net's webhook payload
    * @param payload ForwardEmail.net webhook payload
    */
-  static parseForwardEmailPayload(payload: any): EmailData {
-    if (!payload) {
-      throw new Error('Missing or invalid webhook payload');
-    }
-    
-    // Extract the "to" address
-    const toAddress = payload.recipients?.[0] || '';
-    
+  static async parseForwardEmailPayload(
+    payload: ForwardEmailPayload,
+  ): Promise<EmailData & { id: string }> {
     // Extract the sender information using ForwardEmail's structure
-    const fromAddress = payload.from?.text || 
-                     (payload.from?.value?.[0]?.address ? 
-                       `${payload.from.value[0].name || ''} <${payload.from.value[0].address}>` : 
-                       'Unknown Sender');
-    
-    // Extract subject
-    let subject = payload.subject || 'No Subject';
-    // Decode any encoded words in the subject
-    subject = this.decodeEncodedWords(subject);
-    
-    // Get content, preferring HTML over plain text
-    const content = payload.html || payload.text || '';
-    
-    // Create simple email data object
+    const sender = payload.from?.value?.[0];
+    const from =
+      payload.from?.text ||
+      (sender?.address
+        ? `${sender.name || ""} <${sender.address}>`
+        : "Unknown Sender");
+
+    const subject =
+      this.decodeEncodedWords(
+        (payload.subject || "").slice(0, 4 * MAX_SUBJECT_CHARS),
+      )
+        .trim()
+        .slice(0, MAX_SUBJECT_CHARS) || "No Subject";
+    const content = await renderEmailContent(payload);
+
     return {
+      id: await this.identify([
+        payload.messageId || payload.date || "",
+        from,
+        subject,
+        content,
+      ]),
       subject,
-      from: fromAddress,
+      from,
       content,
-      receivedAt: payload.date ? new Date(payload.date).getTime() : Date.now(),
-      headers: this.extractHeaders(payload)
+      receivedAt: this.receivedAt(payload.date),
+      headers: this.extractHeaders(payload.headerLines || []),
     };
   }
-  
+
   /**
-   * Extract headers from ForwardEmail payload
+   * Derive an ID that a redelivery of the same email shares. The content is
+   * part of it because some senders reuse one Message-ID for every issue.
    */
-  private static extractHeaders(payload: any): Record<string, string> {
+  private static async identify(parts: string[]): Promise<string> {
+    const digest = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(JSON.stringify(parts)),
+    );
+    return Buffer.from(digest).toString("hex").slice(0, 32);
+  }
+
+  /**
+   * Read the Date header, using the arrival time when it is unusable. A date in
+   * the future would pin the email to the top of a reader.
+   */
+  private static receivedAt(date: string | undefined): number {
+    const now = Date.now();
+    const sent = date ? new Date(date).getTime() : NaN;
+    return sent > 0 && sent <= now ? sent : now;
+  }
+
+  private static extractHeaders(
+    headerLines: Array<{ key: string; line: string }>,
+  ): Record<string, string> {
     const headers: Record<string, string> = {};
-    
-    // Extract headers from headerLines if available
-    if (payload.headerLines && Array.isArray(payload.headerLines)) {
-      payload.headerLines.forEach((h: {key: string; line: string}) => {
-        const key = h.key.toLowerCase();
-        const value = h.line.replace(new RegExp(`^${h.key}:\\s*`, 'i'), '').trim();
-        headers[key] = value;
-      });
+    for (const { key, line } of headerLines) {
+      headers[key.toLowerCase()] = line.slice(line.indexOf(":") + 1).trim();
     }
-    // Or from headers string if provided
-    else if (typeof payload.headers === 'string') {
-      payload.headers.split(/\r?\n/).forEach((line: string) => {
-        const match = line.match(/^([^:]+):\s*(.*)$/);
-        if (match) {
-          headers[match[1].toLowerCase()] = match[2];
-        }
-      });
-    }
-    
     return headers;
   }
-  
+
   /**
-   * Decode RFC 2047 encoded words in headers
-   * @param text Text that may contain encoded words like =?UTF-8?Q?Hello_World?=
+   * Decode the RFC 2047 encoded words that ForwardEmail leaves in a subject,
+   * such as =?UTF-8?Q?What's_new??= with its unescaped question mark
+   * @param text Text that may contain encoded words
    */
   static decodeEncodedWords(text: string): string {
-    if (!text) return '';
-    
-    // Simple RFC 2047 encoded-word decoder
-    return text.replace(/=\?([^?]+)\?([BQ])\?([^?]+)\?=/gi, (_, charset, encoding, text) => {
-      if (encoding.toUpperCase() === 'B') {
-        // Base64 encoding
+    return text.replace(
+      /=\?([\w-]+)(?:\*[\w-]+)?\?([BQ])\?(.*?)\?=(?=\s|$)/gi,
+      (word, charset, encoding, encoded) => {
         try {
-          const decoded = atob(text);
-          return decoded;
-        } catch (e) {
-          return text;
+          const bytes =
+            encoding.toUpperCase() === "B"
+              ? Buffer.from(encoded, "base64")
+              : this.decodeQuotedPrintable(encoded);
+          return new TextDecoder(charset).decode(bytes);
+        } catch {
+          // An unknown charset leaves the word readable as it stands
+          return word;
         }
-      } else if (encoding.toUpperCase() === 'Q') {
-        // Quoted-printable encoding
-        return this.decodeQuotedPrintable(text.replace(/_/g, ' '));
-      }
-      return text;
-    });
+      },
+    );
   }
-  
-  /**
-   * Decode quoted-printable encoded text
-   * @param text Quoted-printable encoded text
-   */
-  private static decodeQuotedPrintable(text: string): string {
-    return text.replace(/=([0-9A-F]{2})/gi, (_, hex) => {
-      return String.fromCharCode(parseInt(hex, 16));
-    });
+
+  private static decodeQuotedPrintable(text: string): Uint8Array {
+    const binary = text
+      .replace(/_/g, " ")
+      .replace(/=([0-9A-F]{2})/gi, (_, hex) =>
+        String.fromCharCode(parseInt(hex, 16)),
+      );
+    return Buffer.from(binary, "latin1");
   }
-} 
+}

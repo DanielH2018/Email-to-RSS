@@ -1,25 +1,7 @@
 import { Context } from "hono";
-import { EmailParser } from "../utils/email-parser";
-import { Env, FeedConfig, FeedMetadata } from "../types";
-
-// Interface for ForwardEmail.net webhook payload
-interface ForwardEmailPayload {
-  recipients?: string[];
-  from?: {
-    value?: Array<{ address?: string; name?: string }>;
-    text?: string;
-    html?: string;
-  };
-  subject?: string;
-  text?: string;
-  html?: string;
-  date?: string;
-  messageId?: string;
-  headerLines?: Array<{ key: string; line: string }>;
-  headers?: string;
-  raw?: string;
-  attachments?: Array<any>;
-}
+import { EmailParser, ForwardEmailPayload } from "../utils/email-parser";
+import { getFeedConfig, storeEmail } from "../utils/storage";
+import { Env, FeedConfig } from "../types";
 
 function normalizeEmail(value: string): string {
   return value.trim().toLowerCase();
@@ -50,7 +32,10 @@ function senderMatchesAllowlist(
   allowedSender: string,
 ): boolean {
   const normalizedSender = normalizeEmail(sender);
-  const normalizedAllowed = normalizeEmail(allowedSender);
+  // An entry may be written as "@example.com" or "Name <news@example.com>"
+  const normalizedAllowed = normalizeEmail(allowedSender)
+    .replace(/^.*<([^<>]*)>$/, "$1")
+    .replace(/^@/, "");
 
   if (!normalizedAllowed) {
     return false;
@@ -61,14 +46,41 @@ function senderMatchesAllowlist(
   }
 
   const senderDomain = normalizedSender.split("@")[1] || "";
-  const normalizedDomain = normalizedAllowed.startsWith("@")
-    ? normalizedAllowed.slice(1)
-    : normalizedAllowed;
-  return senderDomain === normalizedDomain;
+  return senderDomain === normalizedAllowed;
+}
+
+function isSenderAllowed(
+  payload: ForwardEmailPayload,
+  feedId: string,
+  feedConfig: FeedConfig,
+): boolean {
+  const allowedSenders = (feedConfig.allowed_senders || [])
+    .map(normalizeEmail)
+    .filter(Boolean);
+  if (allowedSenders.length === 0) {
+    return true;
+  }
+
+  const incomingSenders = extractIncomingSenderAddresses(payload);
+  const senderAllowed = incomingSenders.some((sender) =>
+    allowedSenders.some((allowedSender) =>
+      senderMatchesAllowlist(sender, allowedSender),
+    ),
+  );
+  if (!senderAllowed) {
+    console.warn(`Rejected email for feed ${feedId}; sender not in allowlist`, {
+      incomingSenders,
+      allowedSenders,
+    });
+  }
+  return senderAllowed;
 }
 
 /**
  * Handle incoming emails from ForwardEmail.net webhook
+ *
+ * ForwardEmail sends one request for all the recipients of an email. It bounces
+ * the email for good on 403 and 404, and retries on any other failure.
  */
 export async function handle(c: Context): Promise<Response> {
   try {
@@ -77,90 +89,51 @@ export async function handle(c: Context): Promise<Response> {
 
     // Parse the incoming JSON payload
     const payload: ForwardEmailPayload = await c.req.json();
+    const recipients = payload.recipients || [];
 
     // Log basic information about the incoming email
     console.log("Received email:", {
-      to: payload.recipients?.[0],
+      to: recipients,
       from: payload.from?.text || "Unknown",
       subject: payload.subject,
       contentType: payload.html ? "HTML" : "Text",
     });
 
-    // Extract feed ID from email address (e.g., apple.mountain.42@domain.com -> apple.mountain.42)
-    const toAddress = payload.recipients?.[0] || "";
-    const feedId = EmailParser.extractFeedId(toAddress);
-
-    if (!feedId) {
-      console.error(`Invalid email address format: ${toAddress}`);
-      return new Response("Invalid email address format", { status: 400 });
+    // Extract feed IDs from email addresses (e.g., apple.mountain.42@domain.com -> apple.mountain.42)
+    const feedIds = new Set(
+      recipients.map(EmailParser.extractFeedId).filter((id) => id !== null),
+    );
+    if (feedIds.size === 0) {
+      console.error(`No feed address among the recipients: ${recipients}`);
+      return new Response("Invalid email address format", { status: 404 });
     }
 
-    // Check if the feed exists by looking up the feed configuration
-    const feedConfigKey = `feed:${feedId}:config`;
-    const feedConfig = (await env.EMAIL_STORAGE.get(
-      feedConfigKey,
-      "json",
-    )) as FeedConfig | null;
-
-    if (!feedConfig) {
-      console.error(
-        `Feed with ID ${feedId} does not exist or has been deleted`,
-      );
-      return new Response("Feed does not exist", { status: 404 });
-    }
-
-    const allowedSenders = (feedConfig.allowed_senders || [])
-      .map(normalizeEmail)
-      .filter(Boolean);
-    if (allowedSenders.length > 0) {
-      const incomingSenders = extractIncomingSenderAddresses(payload);
-      const senderAllowed = incomingSenders.some((sender) =>
-        allowedSenders.some((allowedSender) =>
-          senderMatchesAllowlist(sender, allowedSender),
-        ),
-      );
-
-      if (!senderAllowed) {
-        console.warn(
-          `Rejected email for feed ${feedId}; sender not in allowlist`,
-          {
-            incomingSenders,
-            allowedSenders,
-          },
+    // Decide on every feed before parsing, so a refused email costs little CPU
+    const acceptingFeedIds: string[] = [];
+    let refusal = new Response("Feed does not exist", { status: 404 });
+    for (const feedId of feedIds) {
+      const feedConfig = await getFeedConfig(env.EMAIL_STORAGE, feedId);
+      if (!feedConfig) {
+        console.error(
+          `Feed with ID ${feedId} does not exist or has been deleted`,
         );
-        return new Response("Sender not allowed for this feed", {
+      } else if (!isSenderAllowed(payload, feedId, feedConfig)) {
+        refusal = new Response("Sender not allowed for this feed", {
           status: 403,
         });
+      } else {
+        acceptingFeedIds.push(feedId);
       }
     }
+    if (acceptingFeedIds.length === 0) {
+      return refusal;
+    }
 
-    // Parse the email using our simplified parser
-    const emailData = EmailParser.parseForwardEmailPayload(payload);
-
-    // Generate a unique key for this email in KV storage
-    const emailKey = `feed:${feedId}:${Date.now()}`;
-
-    // Store the email data in KV
-    await env.EMAIL_STORAGE.put(emailKey, JSON.stringify(emailData));
-
-    // Get existing feed metadata
-    const feedMetadataKey = `feed:${feedId}:metadata`;
-    const feedMetadata = ((await env.EMAIL_STORAGE.get(
-      feedMetadataKey,
-      "json",
-    )) || { emails: [] }) as FeedMetadata;
-
-    // Add this email to the feed metadata
-    feedMetadata.emails.unshift({
-      key: emailKey,
-      subject: emailData.subject,
-      receivedAt: emailData.receivedAt,
-    });
-
-    // Store updated feed metadata
-    await env.EMAIL_STORAGE.put(feedMetadataKey, JSON.stringify(feedMetadata));
-
-    console.log(`Successfully processed email for feed ${feedId}`);
+    const emailData = await EmailParser.parseForwardEmailPayload(payload);
+    for (const feedId of acceptingFeedIds) {
+      await storeEmail(env.EMAIL_STORAGE, feedId, emailData);
+      console.log(`Successfully processed email for feed ${feedId}`);
+    }
     return new Response("Email processed successfully", { status: 200 });
   } catch (error) {
     console.error("Error processing email:", error);

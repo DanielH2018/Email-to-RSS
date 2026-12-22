@@ -1,6 +1,18 @@
 import { Context } from 'hono';
 import { Env, FeedConfig, FeedMetadata, EmailData } from '../types';
+import { escapeHtml } from '../utils/email-content';
 import { generateRssFeed, RssItem } from '../utils/feed-generator';
+
+// The page shows HTML from any sender, so it gets an origin of its own and runs
+// no scripts
+const EMAIL_PAGE_POLICY = [
+  'sandbox allow-popups allow-popups-to-escape-sandbox',
+  "default-src 'none'",
+  'img-src * data:',
+  'media-src *',
+  'font-src * data:',
+  "style-src * 'unsafe-inline'"
+].join('; ');
 
 /**
  * Generates an RSS feed for a specific feed ID
@@ -51,13 +63,20 @@ export async function handle(c: Context): Promise<Response> {
     const emails = feedMetadata.emails.slice(0, 20);
     const items: RssItem[] = [];
 
-    // Fetch all email content. Items link by the KV key's trailing storage
-    // timestamp — NOT receivedAt, which is the email's own Date header and
-    // never matches the key.
+    // Fetch all email content. Items link by the last part of the KV key, NOT
+    // by receivedAt, which is the email's own Date header and never matches it.
     for (const email of emails) {
-      const emailData = await emailStorage.get(email.key, { type: 'json' }) as EmailData | null;
-      if (emailData) {
-        items.push({ data: emailData, linkId: email.key.split(':').pop() as string });
+      const linkId = email.key.split(':').pop() as string;
+      try {
+        const emailData = await emailStorage.get(email.key, { type: 'json' }) as EmailData | null;
+        if (emailData) {
+          items.push({ data: emailData, linkId });
+        } else {
+          console.warn(`Feed ${feedId} lists email ${linkId}, which is not stored`);
+        }
+      } catch (error) {
+        // An unreadable email costs the feed one item, not the whole feed
+        console.error(`Could not read email ${linkId} of feed ${feedId}:`, error);
       }
     }
 
@@ -92,9 +111,9 @@ export async function handleEmailView(c: Context): Promise<Response> {
       return new Response('Not Found', { status: 404 });
     }
 
-    // Emails exist under two key formats (inbound: feed:<id>:<ts>,
-    // storage.ts: feed:<id>:email:<ts>), so resolve the real key through the
-    // feed metadata instead of reconstructing it.
+    // Emails exist under several key formats (feed:<id>:<email id>, and the
+    // older feed:<id>:<ts> and feed:<id>:email:<ts>), so resolve the real key
+    // through the feed metadata instead of reconstructing it.
     const feedMetadata = await env.EMAIL_STORAGE.get(`feed:${feedId}:metadata`, { type: 'json' }) as FeedMetadata | null;
     const entry = feedMetadata?.emails.find((email) => email.key.endsWith(`:${timestamp}`));
 
@@ -153,6 +172,7 @@ export async function handleEmailView(c: Context): Promise<Response> {
       status: 200,
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
+        'Content-Security-Policy': EMAIL_PAGE_POLICY,
         'Cache-Control': 'max-age=1800' // 30 minutes cache
       }
     });
@@ -160,12 +180,4 @@ export async function handleEmailView(c: Context): Promise<Response> {
     console.error('Error rendering email view:', error);
     return new Response('Internal Server Error', { status: 500 });
   }
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }

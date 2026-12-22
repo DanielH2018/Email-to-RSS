@@ -18,7 +18,7 @@ Email-to-RSS keeps the same workflow while avoiding shared domains and shared da
 - Resizable + sortable table columns in the admin dashboard (Table view)
 - Unique newsletter addresses per feed (for example `apple.mountain.42@yourdomain.com`)
 - ForwardEmail webhook ingestion with source-IP verification
-- Optional per-feed sender allowlist (`email@domain.com` or `domain.com`)
+- Optional per-feed sender allowlist (`email@domain.com`, `domain.com` or `@domain.com`; a domain does not cover its subdomains)
 - RSS generation on demand (`/rss/:feedId`)
 - Cloudflare KV storage for feed config + email metadata/content
 - Password-protected admin UI
@@ -27,8 +27,8 @@ Email-to-RSS keeps the same workflow while avoiding shared domains and shared da
 ## Architecture
 
 1. ForwardEmail forwards inbound messages to `https://yourdomain.com/api/inbound`.
-2. The Worker validates the request source against ForwardEmail MX IP ranges.
-3. The Worker parses and stores incoming content in KV.
+2. The Worker validates the request source against the IPv4 and IPv6 addresses of the ForwardEmail MX servers.
+3. The Worker parses the email and stores it in KV for every feed among its recipients.
 4. `https://yourdomain.com/rss/:feedId` renders RSS from stored items.
 5. `/admin` provides feed management and email deletion.
 
@@ -68,12 +68,14 @@ Main routes:
 
 4. Configure ForwardEmail DNS records in Cloudflare:
 
-| Type | Name | Content                                              | Notes                   |
-| ---- | ---- | ---------------------------------------------------- | ----------------------- |
-| MX   | @    | `mx1.forwardemail.net`                               | Priority `10`, DNS only |
-| MX   | @    | `mx2.forwardemail.net`                               | Priority `10`, DNS only |
-| TXT  | @    | `"forward-email=https://yourdomain.com/api/inbound"` | webhook target          |
-| TXT  | @    | `"v=spf1 include:spf.forwardemail.net -all"`         | SPF                     |
+| Type | Name | Content                                                        | Notes                   |
+| ---- | ---- | -------------------------------------------------------------- | ----------------------- |
+| MX   | @    | `mx1.forwardemail.net`                                         | Priority `10`, DNS only |
+| MX   | @    | `mx2.forwardemail.net`                                         | Priority `10`, DNS only |
+| TXT  | @    | `"forward-email=https://yourdomain.com/api/inbound?raw=false"` | webhook target          |
+| TXT  | @    | `"v=spf1 include:spf.forwardemail.net -all"`                   | SPF                     |
+
+The Worker does not use the raw copy of each email, and `raw=false` leaves it out of the request. Attachments cost the most: an email with a 1 MB PDF takes about 26 ms of CPU, and the free Workers plan allows 10 ms. If your newsletters carry large attachments, use `?raw=false&attachments=false` instead. Feeds then lose embedded images and no longer name the attachments that were left out.
 
 5. Deploy:
 
@@ -93,6 +95,17 @@ npm run dev
 npm test
 npm run build
 ```
+
+## How emails become feed items
+
+- **Body:** an item shows the HTML part, or the text part when the HTML shows nothing. Plain text becomes HTML with its line breaks and links.
+- **Active content:** scripts, frames, event handlers and script links are removed. The page for a single email is also sandboxed.
+- **Images and attachments:** up to 256 KB of inline images per email are embedded. Every other attachment is dropped, and the item names it.
+- **Dates:** an email whose date is missing, unreadable or in the future gets its arrival time.
+- **Repeated deliveries:** an email that arrives twice appears once. The Worker recognises it by its Message-ID, sender, subject and body together.
+- **Large emails:** the feed links to an email of more than 500,000 characters instead of including it. Past 4,000,000 characters the end is cut off, and the item says so.
+- **Lost entries:** KV has no locking, so two emails that arrive together can drop each other from the feed's list. The Worker lists a dropped email again when the next email for that feed arrives. Emails stored before they had IDs stay as they are.
+- **Refused emails:** ForwardEmail returns an email to its sender when no recipient is a feed (404) or the sender is not allowed (403). It retries after any other failure.
 
 ## Configuration notes
 

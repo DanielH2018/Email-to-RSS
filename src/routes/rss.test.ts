@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { Hono } from "hono";
 import { handle as handleRSS, handleEmailView } from "./rss";
+import { readFeed } from "../test/emails";
 import { createMockEnv } from "../test/setup";
 import { EmailData, FeedConfig, FeedMetadata } from "../types";
 
@@ -12,8 +13,8 @@ describe("RSS Routes", () => {
   let request: (path: string, init?: RequestInit) => Promise<Response>;
 
   const feedId = "paper.frost.31";
-  // The inbound webhook keys emails by storage time (feed:<id>:<Date.now()>),
-  // while receivedAt is the email's own Date header — they always differ.
+  // An email stored before IDs existed is keyed by storage time, while
+  // receivedAt is the email's own Date header — they always differ.
   const receivedAt = 1782758098000;
   const storedAt = 1782758100123;
   const emailKey = `feed:${feedId}:${storedAt}`;
@@ -104,6 +105,14 @@ describe("RSS Routes", () => {
         `<link>${ORIGIN}/rss/${feedId}/emails/${legacyStoredAt}</link>`,
       );
     });
+
+    it("leaves out an email it cannot read and publishes the others", async () => {
+      await mockEnv.EMAIL_STORAGE.put(emailKey, "{not json");
+      const res = await request(`${ORIGIN}/rss/${feedId}`);
+      expect(res.status).toBe(200);
+      const items = readFeed(await res.text());
+      expect(items.map((item) => item.title)).toEqual(["Older issue"]);
+    });
   });
 
   describe("GET /rss/:feedId/emails/:timestamp", () => {
@@ -123,6 +132,13 @@ describe("RSS Routes", () => {
       expect(res.status).toBe(200);
       const body = await res.text();
       expect(body).toContain("<p>Legacy content</p>");
+    });
+
+    it("isolates the page from the rest of the site", async () => {
+      const res = await request(`${ORIGIN}/rss/${feedId}/emails/${storedAt}`);
+      const policy = res.headers.get("Content-Security-Policy");
+      expect(policy).toMatch(/^sandbox /);
+      expect(policy).not.toMatch(/allow-scripts|allow-same-origin/);
     });
 
     it("returns 404 for a missing email", async () => {

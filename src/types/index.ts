@@ -7,6 +7,8 @@ export interface Env {
 
 // Email interface for stored emails
 export interface EmailData {
+  // Absent on emails stored before IDs existed
+  id?: string;
   subject: string;
   from: string;
   content: string;

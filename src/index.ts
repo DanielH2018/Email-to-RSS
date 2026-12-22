@@ -7,32 +7,44 @@ import { Env } from './types';
 // Define allowed origins for CORS
 const ALLOWED_ORIGINS = ['https://getmynews.app', 'https://www.getmynews.app'];
 
+type IpVersion = 'v4' | 'v6';
+
 // Fallback ForwardEmail.net IP addresses in case API fetch fails
-const FALLBACK_FORWARD_EMAIL_IPS = [
-  '138.197.213.185', // mx1.forwardemail.net
-  '121.127.44.56',   // mx1.forwardemail.net (alternate)
-  '104.248.224.170'  // mx2.forwardemail.net
-];
+const FALLBACK_FORWARD_EMAIL_IPS: Record<IpVersion, string[]> = {
+  v4: [
+    '138.197.213.185', // mx1.forwardemail.net
+    '121.127.44.56',   // mx1.forwardemail.net (alternate)
+    '104.248.224.170', // mx2.forwardemail.net
+    '121.127.44.59'    // mx2.forwardemail.net (alternate)
+  ],
+  v6: [
+    '2604:a880:2:d0::306:1',     // mx1.forwardemail.net
+    '2a02:6ea0:d71e::2',         // mx1.forwardemail.net (alternate)
+    '2604:a880:400:d1::cd:9001', // mx2.forwardemail.net
+    '2a02:6ea0:d71e::1'          // mx2.forwardemail.net (alternate)
+  ]
+};
 
 // Create the main Hono app
 const app = new Hono();
 
 // Cache for ForwardEmail.net IPs with expiration
-let forwardEmailIpsCache: {
+const forwardEmailIpsCache = new Map<IpVersion, {
   ips: string[];
   expiresAt: number;
-} | null = null;
+}>();
 
 // Function to fetch ForwardEmail.net IPs from their API
-async function getForwardEmailIps(): Promise<string[]> {
+async function getForwardEmailIps(version: IpVersion): Promise<string[]> {
   try {
     // Return from cache if available and not expired
-    if (forwardEmailIpsCache && forwardEmailIpsCache.expiresAt > Date.now()) {
-      return forwardEmailIpsCache.ips;
+    const cached = forwardEmailIpsCache.get(version);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.ips;
     }
     
     // Fetch the latest IPs from ForwardEmail.net
-    const response = await fetch('https://forwardemail.net/ips/v4.json', {
+    const response = await fetch(`https://forwardemail.net/ips/${version}.json`, {
       headers: {
         'User-Agent': 'Email-to-RSS/1.0',
       },
@@ -49,7 +61,8 @@ async function getForwardEmailIps(): Promise<string[]> {
     // Define the expected type for the API response
     interface IpEntry {
       hostname: string;
-      ipv4: string[];
+      ipv4?: string[];
+      ipv6?: string[];
       updated: string;
     }
     
@@ -61,20 +74,25 @@ async function getForwardEmailIps(): Promise<string[]> {
         entry.hostname === 'mx1.forwardemail.net' || 
         entry.hostname === 'mx2.forwardemail.net'
       )
-      .flatMap(entry => entry.ipv4);
+      .flatMap(entry => entry[`ip${version}`] || []);
+    
+    // An empty list would reject every email until the cache expires
+    if (mxIps.length === 0) {
+      throw new Error(`No mail server IPs in the ${version} list`);
+    }
     
     // Store in cache for 24 hours
-    forwardEmailIpsCache = {
+    forwardEmailIpsCache.set(version, {
       ips: mxIps,
       expiresAt: Date.now() + (24 * 60 * 60 * 1000) // 24 hours
-    };
+    });
     
     console.log('Fetched ForwardEmail.net IPs:', mxIps);
     return mxIps;
   } catch (error) {
     console.error('Error fetching ForwardEmail.net IPs:', error);
     // Return fallback IPs if fetch fails
-    return FALLBACK_FORWARD_EMAIL_IPS;
+    return FALLBACK_FORWARD_EMAIL_IPS[version];
   }
 }
 
@@ -110,7 +128,7 @@ api.use('/inbound', async (c, next) => {
                    '0.0.0.0';
   
   // Get the latest ForwardEmail.net IPs
-  const allowedIps = await getForwardEmailIps();
+  const allowedIps = await getForwardEmailIps(clientIP.includes(':') ? 'v6' : 'v4');
   
   // Check if the request is coming from ForwardEmail.net
   if (!allowedIps.includes(clientIP)) {
