@@ -48,7 +48,7 @@ Current keys used by routes:
 Notes:
 
 - Changing how a guid is made shows every stored email as unread again. Emails without an `id` keep the older formula in `src/utils/feed-generator.ts`.
-- The metadata has no locking, so `storeEmail` lists the feed's keys and restores entries that concurrent writes dropped.
+- The metadata has no locking, so `storeEmail` lists the feed's keys and restores entries that concurrent writes dropped. It skips emails stored before IDs existed, because a backlog of them would push the current items out of the feed.
 - Keep route behavior and key schema consistent when refactoring.
 
 ## Setup/deploy workflow

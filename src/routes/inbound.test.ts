@@ -152,6 +152,35 @@ describe("Inbound route", () => {
     expect(await subjects()).toEqual(["Next", "Lost"]);
   });
 
+  // An older version left emails unlisted, and relisting a backlog of them would
+  // push every current item out of the feed
+  it("does not relist emails stored before IDs existed", async () => {
+    const store = async (timestamp: number, subject: string) => {
+      const name = `feed:${FEED_ID}:${timestamp}`;
+      const email = { subject, from: "a", content: "x", receivedAt: timestamp };
+      await mockEnv.EMAIL_STORAGE.put(name, JSON.stringify(email));
+      return { key: name, subject, receivedAt: timestamp };
+    };
+    const emails = [];
+    for (let i = 20; i > 0; i--) {
+      emails.push(await store(1782758000000 + i, `Listed ${i}`));
+    }
+    for (let i = 25; i > 0; i--) {
+      await store(1772758000000 + i, `Unlisted ${i}`);
+    }
+    await mockEnv.EMAIL_STORAGE.put(
+      `feed:${FEED_ID}:metadata`,
+      JSON.stringify({ emails }),
+    );
+
+    await deliver(await issue("New"));
+
+    expect(await subjects()).toEqual([
+      "New",
+      ...emails.slice(0, 19).map((email) => email.subject),
+    ]);
+  });
+
   it("still publishes when the daily quota of KV lists is used up", async () => {
     vi.spyOn(mockEnv.EMAIL_STORAGE, "list").mockRejectedValue(
       new Error("KV list limit exceeded for the day."),

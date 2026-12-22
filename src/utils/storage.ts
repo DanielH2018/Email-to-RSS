@@ -47,7 +47,9 @@ function toEmailMetadata(key: string, emailData: EmailData): EmailMetadata {
 }
 
 /**
- * List the keys of all the emails stored for a feed. Returns none when KV
+ * List the keys of the emails that a feed stores under an ID. Emails stored
+ * before IDs existed are left out: a feed can hold a backlog of unlisted ones,
+ * and relisting them would push its current items out. Returns none when KV
  * refuses, because the free plan has a small daily quota of list operations.
  */
 async function listEmailKeys(kv: KVNamespace, feedId: string): Promise<string[]> {
@@ -64,9 +66,7 @@ async function listEmailKeys(kv: KVNamespace, feedId: string): Promise<string[]>
     console.error(`Could not list the stored emails of feed ${feedId}:`, error);
     return [];
   }
-  return names.filter(
-    (name) => name !== `${prefix}config` && name !== `${prefix}metadata`
-  );
+  return names.filter((name) => /^[0-9a-f]{32}$/.test(name.slice(prefix.length)));
 }
 
 /**

@@ -104,7 +104,7 @@ npm run build
 - **Dates:** an email whose date is missing, unreadable or in the future gets its arrival time.
 - **Repeated deliveries:** an email that arrives twice appears once. The Worker recognises it by its Message-ID, sender, subject and body together.
 - **Large emails:** the feed links to an email of more than 500,000 characters instead of including it. Past 4,000,000 characters the end is cut off, and the item says so.
-- **Lost entries:** KV has no locking, so two emails that arrive together can drop each other from the feed's list. The Worker lists a dropped email again when the next email for that feed arrives.
+- **Lost entries:** KV has no locking, so two emails that arrive together can drop each other from the feed's list. The Worker lists a dropped email again when the next email for that feed arrives. Emails stored before they had IDs stay as they are.
 - **Refused emails:** ForwardEmail returns an email to its sender when no recipient is a feed (404) or the sender is not allowed (403). It retries after any other failure.
 
 ## Configuration notes
