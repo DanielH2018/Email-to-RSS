@@ -54,8 +54,12 @@ describe("EmailParser", () => {
   });
 
   it("shortens a subject that would bloat the feed metadata", async () => {
-    const { subject } = await parse("<p>x</p>", { Subject: "a".repeat(5000) });
-    expect(subject).toHaveLength(500);
+    for (const piece of ["a", "=?a?Q?"]) {
+      const { subject } = await parse("<p>x</p>", {
+        Subject: piece.repeat(50_000),
+      });
+      expect(subject).toHaveLength(500);
+    }
   });
 
   it.each([

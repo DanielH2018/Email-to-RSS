@@ -20,12 +20,12 @@ const ACTIVE_ELEMENTS =
   "script, iframe, frame, object, embed, applet, base, meta[http-equiv], animate, animateTransform, animateMotion, set";
 const EVENT_HANDLER = /[\s"'/]on[a-z]+\s*=/i;
 const UNUSUAL_URL =
-  /(?:href|src|action|data|background|poster)\s*=\s*["']?(?!https?:|mailto:|tel:|cid:|data:image\/)[a-z\x00-\x20]*(?::|&(?:#|colon|tab|newline))/i;
+  /(?:href|src|action|data|background|poster)\s*=[\x00-\x20]*(?:["'][\x00-\x20]*)?(?![\x00-\x20]|https?:|mailto:|tel:|cid:|data:image\/)[a-z\t\n\r]*(?::|&(?:#|colon|tab|newline))/i;
 
-// Each branch also matches up to the end of the input, which keeps unclosed
-// markup from making the match quadratic.
+// Each branch also matches up to the end of the input. Without that, a body of
+// repeated unclosed markup would take quadratic time.
 const MARKUP =
-  /<!--[^]*?(?:-->|$)|<(style|script|title)\b[^]*?(?:<\/\1[^>]*>|$)|<[^>]*(?:>|$)/gi;
+  /<!--[^]*?(?:-->|$)|<(style|script|title)\b[^]*?(?:<\/\1[^>]*(?:>|$)|$)|<[^>]*(?:>|$)/gi;
 const INVISIBLE_TEXT =
   /&(?:nbsp|zwnj|zwj|shy|#160|#173|#847|#8203|#8204);|[\s\u00ad\u034f\u200b-\u200d\u2060\ufeff]/gi;
 
@@ -160,7 +160,6 @@ async function cleanHtml(html: string, images: InlineImages): Promise<string> {
 
 function isScriptUrl(attributeValue: string): boolean {
   const url = attributeValue
-    .slice(0, 200)
     .replace(/&#(?:x([0-9a-f]+)|(\d+));?/gi, (_, hex, decimal) =>
       String.fromCharCode(hex ? parseInt(hex, 16) : Number(decimal)),
     )
@@ -172,7 +171,7 @@ function isScriptUrl(attributeValue: string): boolean {
 /** Reports whether HTML shows any text, or any image larger than a pixel. */
 function showsSomething(html: string): boolean {
   return (
-    /<img\b(?![^>]*\b(?:width|height)\s*=\s*["']?[01](?:px)?["'\s/>])/i.test(
+    /<img\b(?![^<>]*\b(?:width|height)\s*=\s*["']?[01](?:px)?["'\s/>])/i.test(
       html,
     ) || html.replace(MARKUP, "").replace(INVISIBLE_TEXT, "") !== ""
   );

@@ -48,7 +48,9 @@ export class EmailParser {
         : "Unknown Sender");
 
     const subject =
-      this.decodeEncodedWords(payload.subject || "")
+      this.decodeEncodedWords(
+        (payload.subject || "").slice(0, 4 * MAX_SUBJECT_CHARS),
+      )
         .trim()
         .slice(0, MAX_SUBJECT_CHARS) || "No Subject";
     const content = await renderEmailContent(payload);

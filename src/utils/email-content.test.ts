@@ -61,6 +61,7 @@ describe("renderEmailContent", () => {
     ['<a href="javascript:x">a</a>', "<a>a</a>"],
     ['<a href=" JaVa\tscript:x">a</a>', "<a>a</a>"],
     ['<a href="java&#115;cript:x">a</a>', "<a>a</a>"],
+    [`<a href="${" ".repeat(300)}javascript:x">a</a>`, "<a>a</a>"],
     ['<a href="javascript&colon;x">a</a>', "<a>a</a>"],
     ['<a href="data:text/html,x">a</a>', "<a>a</a>"],
     [
@@ -72,6 +73,16 @@ describe("renderEmailContent", () => {
       expected,
     );
   });
+
+  // Quadratic patterns would run into the test timeout
+  it.each(["<!--", "<img", "<img ", "<style></style", "src=", " on", "href="])(
+    "handles a body made of %j in reasonable time",
+    async (piece) => {
+      const html = piece.repeat(300_000 / piece.length);
+      await renderEmailContent({ html, text: "x" });
+      await renderEmailContent({ html: html + " ".repeat(300_000), text: "x" });
+    },
+  );
 
   it("shows HTML it cannot parse safely as text", async () => {
     const html = "<select><xmp>a</xmp></select>";
