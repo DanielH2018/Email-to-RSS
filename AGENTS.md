@@ -25,9 +25,13 @@ Core goals:
 - `wrangler-example.toml`: template used by setup
 - `src/index.ts`: app boot + CORS + inbound IP allowlist middleware
 - `src/routes/inbound.ts`: email ingestion endpoint
+- `src/utils/email-parser.ts`: turns a ForwardEmail payload into a stored email
+- `src/utils/email-content.ts`: turns an email body into safe HTML
+- `src/utils/storage.ts`: stores an email and lists it in the feed metadata
 - `src/routes/rss.ts`: RSS rendering endpoint
 - `src/routes/admin.ts`: admin UI and feed/email management
-- `src/test/setup.ts`: test runtime mocks (KV + Cache)
+- `src/test/setup.ts`: test runtime mocks (KV + Cache + HTMLRewriter)
+- `src/test/emails.ts`: builds made-up emails, and reads a feed with a strict XML parser
 
 ## KV data model
 
@@ -38,11 +42,13 @@ Current keys used by routes:
 - `feed:<feedId>:config` -> feed config object
 - `feed:<feedId>:config.allowed_senders` -> optional sender allowlist (email or domain)
 - `feed:<feedId>:metadata` -> `{ emails: Array<{ key, subject, receivedAt }> }`
-- `feed:<feedId>:<timestamp>` -> stored email body/metadata
+- `feed:<feedId>:<emailId>` -> stored email body/metadata. `emailId` is a hash of the email, and is also its RSS guid.
+- `feed:<feedId>:<timestamp>` and `feed:<feedId>:email:<timestamp>` -> emails stored before IDs existed
 
 Notes:
 
-- Some utility files contain alternate key helpers not used by routes (`src/utils/storage.ts`).
+- Changing how a guid is made shows every stored email as unread again. Emails without an `id` keep the older formula in `src/utils/feed-generator.ts`.
+- The metadata has no locking, so `storeEmail` lists the feed's keys and restores entries that concurrent writes dropped.
 - Keep route behavior and key schema consistent when refactoring.
 
 ## Setup/deploy workflow
@@ -64,12 +70,15 @@ Notes:
 ## Testing notes
 
 - Tests run in Node environment (`vitest.config.ts`), not DOM.
+- Build test emails with `src/test/emails.ts`, which parses them with the library and options that ForwardEmail uses. Use no real mail.
 - Hono v4 test requests pass env as the 3rd arg: `app.request(path, init, env)`.
 - Some tests intentionally hit validation errors; stderr logs are expected.
 
 ## Security assumptions
 
 - Inbound endpoint only accepts requests from ForwardEmail source IPs.
+- Email HTML is untrusted. `src/utils/email-content.ts` cleans it once on arrival, and the pages that show it are sandboxed.
+- The free plan allows 10 ms of CPU per request, so avoid an HTMLRewriter callback for every element.
 - Admin access uses a signed cookie gate and password stored in Worker secret (`ADMIN_PASSWORD`).
 - Admin pages set `Cache-Control: no-store`.
 - Prefer setting `allowed_senders` on legitimate feeds to reduce inbound spam.

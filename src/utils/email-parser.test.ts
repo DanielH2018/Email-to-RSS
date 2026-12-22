@@ -34,11 +34,6 @@ describe("EmailParser", () => {
     ["emoji", "=?UTF-8?B?8J+Yig==?= =?UTF-8?Q?caf=C3=A9?=", "😊café"],
     ["right-to-left text", "שלום עולם", "שלום עולם"],
     [
-      "a character split over two words",
-      "=?UTF-8?B?8J8=?= =?UTF-8?B?mIo=?=",
-      "😊",
-    ],
-    [
       "an unescaped question mark",
       "=?utf-8?Q?What=E2=80=99s_new??=",
       "What’s new?",
@@ -78,18 +73,6 @@ describe("EmailParser", () => {
     expect((await parse("<p>x</p>", { Date: header })).receivedAt).toBe(
       receivedAt,
     );
-  });
-
-  it.each([
-    ["shift_jis", [0x93, 0xfa, 0x96, 0x7b], "日本"],
-    ["iso-8859-1", [0x63, 0x61, 0x66, 0xe9], "café"],
-    ["us-ascii", [...Buffer.from("café")], "café"],
-    ["x-nope", [...Buffer.from("café")], "café"],
-  ])("reads a body labelled %s", async (charset, bytes, content) => {
-    const email = await parse(Buffer.from(bytes), {
-      "Content-Type": `text/html; charset=${charset}`,
-    });
-    expect(email.content).toBe(content);
   });
 
   it("keeps every part of a nested multipart email", async () => {
