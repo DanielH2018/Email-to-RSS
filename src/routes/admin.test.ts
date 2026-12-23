@@ -196,6 +196,19 @@ describe("Admin Routes", () => {
         expect(res.headers.get("Location")).toBe("/admin/login");
       });
 
+      it("should answer 401 JSON to an unauthenticated delete that accepts JSON", async () => {
+        const res = await request("/admin/feeds/test-feed/delete", {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+          },
+        });
+
+        expect(res.status).toBe(401);
+        const payload = await res.json();
+        expect(payload.ok).toBe(false);
+      });
+
       it("should prevent API feed updates without authentication", async () => {
         const res = await request("/admin/api/feeds/test-feed/update", {
           method: "POST",

@@ -117,6 +117,7 @@ npm run build
 
 - Inbound webhook access is IP-restricted to ForwardEmail MX sources.
 - Admin auth uses a signed, `HttpOnly`, `Secure`, `SameSite=Strict` cookie.
+- A signed-out admin request whose `Accept` header includes `application/json` gets a 401 with a JSON error; every other one is redirected to the login page.
 - Admin responses are `no-store` to avoid cache leakage.
 - For high-value feeds, set `Allowed senders` so only known sender addresses/domains are accepted.
 - You should use a strong admin password and rotate periodically.
