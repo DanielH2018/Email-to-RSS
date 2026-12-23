@@ -41,6 +41,10 @@ function waitUntilSafe(c: Context, promise: Promise<unknown>) {
   }
 }
 
+function acceptsJson(c: Context): boolean {
+  return (c.req.header("Accept") || "").includes("application/json");
+}
+
 function parseAllowedSenders(rawAllowedSenders: string): string[] {
   return rawAllowedSenders
     .split(/[\n,]+/)
@@ -81,6 +85,15 @@ async function authMiddleware(c: Context, next: () => Promise<void>) {
     ADMIN_COOKIE_NAME,
   );
   if (authCookie !== "1") {
+    if (acceptsJson(c)) {
+      return c.json(
+        {
+          ok: false,
+          error: "You are signed out. Reload the page to sign in.",
+        },
+        401,
+      );
+    }
     return c.redirect("/admin/login");
   }
 
@@ -1801,7 +1814,7 @@ app.post("/feeds/:feedId/delete", async (c) => {
   const emailStorage = env.EMAIL_STORAGE;
   const feedId = c.req.param("feedId");
   const view = c.req.query("view") === "table" ? "table" : "list";
-  const wantsJson = (c.req.header("Accept") || "").includes("application/json");
+  const wantsJson = acceptsJson(c);
 
   try {
     await deleteFeedFast(emailStorage, feedId);
@@ -1866,7 +1879,7 @@ app.post("/feeds/bulk-delete", async (c) => {
   const contentType = c.req.header("Content-Type") || "";
   const wantsJson =
     contentType.includes("application/json") ||
-    (c.req.header("Accept") || "").includes("application/json");
+    acceptsJson(c);
 
   try {
     if (wantsJson) {
@@ -3215,7 +3228,7 @@ app.post("/emails/:emailKey/delete", async (c) => {
   const env = c.env as unknown as Env;
   const emailStorage = env.EMAIL_STORAGE;
   const emailKey = c.req.param("emailKey");
-  const wantsJson = (c.req.header("Accept") || "").includes("application/json");
+  const wantsJson = acceptsJson(c);
 
   try {
     // Get feedId from query parameters instead of form data
@@ -3269,7 +3282,7 @@ app.post("/feeds/:feedId/emails/bulk-delete", async (c) => {
   const contentType = c.req.header("Content-Type") || "";
   const wantsJson =
     contentType.includes("application/json") ||
-    (c.req.header("Accept") || "").includes("application/json");
+    acceptsJson(c);
 
   try {
     const feedMetadataKey = `feed:${feedId}:metadata`;
