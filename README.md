@@ -138,7 +138,7 @@ The deploy job reads three repository secrets:
 
 ## Upgrading dependencies
 
-Renovate (`renovate.json`) keeps dependencies current. Minor and patch updates share one PR and merge themselves once CI is green and the release is 7 days old, which deploys them. Major updates open their own PRs and wait for review.
+Renovate (`renovate.json`) keeps dependencies current. Minor and patch updates share one PR, which opens once the release is 7 days old. Major updates open their own PRs. A person merges each PR, and the merge deploys it.
 
 To refresh dependencies by hand:
 
