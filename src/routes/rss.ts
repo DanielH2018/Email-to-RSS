@@ -1,7 +1,9 @@
 import { Context } from 'hono';
-import { Env, FeedConfig, FeedMetadata, EmailData } from '../types';
+import { Env, FeedConfig, EmailData } from '../types';
 import { escapeHtml } from '../utils/email-content';
+import { emailUrl, feedUrl, opensFeed } from '../utils/feed-address';
 import { generateRssFeed, RssItem } from '../utils/feed-generator';
+import { getFeedConfig, getFeedMetadata } from '../utils/storage';
 
 // The page shows HTML from any sender, so it gets an origin of its own and runs
 // no scripts
@@ -33,10 +35,13 @@ export async function handle(c: Context): Promise<Response> {
     const emailStorage = env.EMAIL_STORAGE;
 
     // Check if the feed exists
-    const feedMetadataKey = `feed:${feedId}:metadata`;
-    const feedMetadata = await emailStorage.get(feedMetadataKey, { type: 'json' }) as FeedMetadata | null;
+    const [storedConfig, feedMetadata] = await Promise.all([
+      getFeedConfig(emailStorage, feedId),
+      getFeedMetadata(emailStorage, feedId)
+    ]);
+    const key = c.req.query('k');
 
-    if (!feedMetadata) {
+    if (!storedConfig || !feedMetadata || !key || !opensFeed(storedConfig, key)) {
       return new Response('Feed not found', { status: 404 });
     }
 
@@ -46,17 +51,11 @@ export async function handle(c: Context): Promise<Response> {
     // URL fields are always overridden at render time.
     const baseUrl = new URL(c.req.url).origin;
 
-    // Get feed configuration (title, description, etc.)
-    const feedConfigKey = `feed:${feedId}:config`;
-    const storedConfig = await emailStorage.get(feedConfigKey, { type: 'json' }) as FeedConfig | null;
+    const address = feedUrl(baseUrl, feedId, key);
     const feedConfig: FeedConfig = {
-      title: `Newsletter Feed ${feedId}`,
-      description: 'Converted email newsletter',
-      language: 'en',
-      created_at: Date.now(),
-      ...(storedConfig || {}),
-      site_url: `${baseUrl}/rss/${feedId}`,
-      feed_url: `${baseUrl}/rss/${feedId}`
+      ...storedConfig,
+      site_url: address,
+      feed_url: address
     };
 
     // Get the emails for this feed (up to the last 20)
@@ -70,7 +69,7 @@ export async function handle(c: Context): Promise<Response> {
       try {
         const emailData = await emailStorage.get(email.key, { type: 'json' }) as EmailData | null;
         if (emailData) {
-          items.push({ data: emailData, linkId });
+          items.push({ data: emailData, link: emailUrl(baseUrl, feedId, linkId, key) });
         } else {
           console.warn(`Feed ${feedId} lists email ${linkId}, which is not stored`);
         }
@@ -81,7 +80,7 @@ export async function handle(c: Context): Promise<Response> {
     }
 
     // Generate the RSS feed XML
-    const rssXml = generateRssFeed(feedConfig, items, baseUrl, feedId);
+    const rssXml = generateRssFeed(feedConfig, items);
 
     // Return the RSS feed with appropriate content type
     return new Response(rssXml, {
@@ -114,7 +113,14 @@ export async function handleEmailView(c: Context): Promise<Response> {
     // Emails exist under several key formats (feed:<id>:<email id>, and the
     // older feed:<id>:<ts> and feed:<id>:email:<ts>), so resolve the real key
     // through the feed metadata instead of reconstructing it.
-    const feedMetadata = await env.EMAIL_STORAGE.get(`feed:${feedId}:metadata`, { type: 'json' }) as FeedMetadata | null;
+    const [feedConfig, feedMetadata] = await Promise.all([
+      getFeedConfig(env.EMAIL_STORAGE, feedId),
+      getFeedMetadata(env.EMAIL_STORAGE, feedId)
+    ]);
+    if (!opensFeed(feedConfig, c.req.query('k'))) {
+      return new Response('Email not found', { status: 404 });
+    }
+
     const entry = feedMetadata?.emails.find((email) => email.key.endsWith(`:${timestamp}`));
 
     if (!entry) {

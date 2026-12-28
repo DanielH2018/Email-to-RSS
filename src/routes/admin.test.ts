@@ -163,6 +163,48 @@ describe("Admin Routes", () => {
         expect(feedConfig).toBeTruthy();
         expect(feedConfig.title).toBe("Test Feed");
         expect(feedConfig.description).toBe("Test Description");
+        expect(feedConfig.feed_key).toMatch(/^[0-9a-f]{32}$/);
+      });
+
+      it("replaces the key of a feed's address and keeps its settings", async () => {
+        const configKey = "feed:apple.mountain.42:config";
+        const stored = { title: "Old", allowed_senders: ["example.org"] };
+        await mockEnv.EMAIL_STORAGE.put(configKey, JSON.stringify(stored));
+        await mockEnv.EMAIL_STORAGE.put(
+          "feed:apple.mountain.42:metadata",
+          JSON.stringify({ emails: [] }),
+        );
+        await mockEnv.EMAIL_STORAGE.put(
+          "feeds:list",
+          JSON.stringify({
+            feeds: [{ id: "apple.mountain.42", title: "Old" }],
+          }),
+        );
+        const headers = { Cookie: await loginAndGetCookie() };
+        const page = async (path: string) =>
+          (await request(path, { headers })).text();
+        const pages = ["/admin", "/admin/feeds/apple.mountain.42/emails"];
+        for (const path of pages) {
+          expect(await page(path)).toContain("No address yet");
+        }
+
+        const keys: string[] = [];
+        for (let i = 0; i < 2; i++) {
+          const res = await request("/admin/feeds/apple.mountain.42/address", {
+            method: "POST",
+            headers,
+          });
+          expect(res.headers.get("Location")).toBe(pages[1]);
+          const config = await mockEnv.EMAIL_STORAGE.get(configKey, "json");
+          expect(config).toMatchObject(stored);
+          for (const path of pages) {
+            expect(await page(path)).toContain(
+              `/rss/apple.mountain.42?k=${config.feed_key}`,
+            );
+          }
+          keys.push(config.feed_key);
+        }
+        expect(keys[0]).not.toBe(keys[1]);
       });
 
       it("should reject feed creation with missing title", async () => {
@@ -298,13 +340,16 @@ describe("Admin Routes", () => {
         )) as { feeds: Array<{ id: string; title: string }> } | null;
         const feedId = feedList?.feeds[0].id as string;
 
-        const deleteRes = await request(`/admin/feeds/${feedId}/delete?view=list`, {
-          method: "POST",
-          headers: {
-            Cookie: authCookie,
-            Accept: "application/json",
+        const deleteRes = await request(
+          `/admin/feeds/${feedId}/delete?view=list`,
+          {
+            method: "POST",
+            headers: {
+              Cookie: authCookie,
+              Accept: "application/json",
+            },
           },
-        });
+        );
 
         expect(deleteRes.status).toBe(200);
         const payload = await deleteRes.json();
@@ -347,8 +392,12 @@ describe("Admin Routes", () => {
         });
 
         expect(bulkDeleteRes.status).toBe(302);
-        expect(bulkDeleteRes.headers.get("Location")).toContain("/admin?view=list");
-        expect(bulkDeleteRes.headers.get("Location")).toContain("message=bulkDeleted");
+        expect(bulkDeleteRes.headers.get("Location")).toContain(
+          "/admin?view=list",
+        );
+        expect(bulkDeleteRes.headers.get("Location")).toContain(
+          "message=bulkDeleted",
+        );
 
         const feedListAfter = (await mockEnv.EMAIL_STORAGE.get(
           "feeds:list",
@@ -418,7 +467,9 @@ describe("Admin Routes", () => {
         const feedMetadata = (await mockEnv.EMAIL_STORAGE.get(
           feedMetadataKey,
           "json",
-        )) as { emails: Array<{ key: string; subject: string; receivedAt: number }> } | null;
+        )) as {
+          emails: Array<{ key: string; subject: string; receivedAt: number }>;
+        } | null;
         const updatedMetadata = {
           emails: [
             ...(feedMetadata?.emails || []),
@@ -430,13 +481,16 @@ describe("Admin Routes", () => {
           JSON.stringify(updatedMetadata),
         );
 
-        const deleteRes = await request(`/admin/emails/${emailKey}/delete?feedId=${feedId}`, {
-          method: "POST",
-          headers: {
-            Cookie: authCookie,
-            Accept: "application/json",
+        const deleteRes = await request(
+          `/admin/emails/${emailKey}/delete?feedId=${feedId}`,
+          {
+            method: "POST",
+            headers: {
+              Cookie: authCookie,
+              Accept: "application/json",
+            },
           },
-        });
+        );
 
         expect(deleteRes.status).toBe(200);
         const payload = await deleteRes.json();
@@ -449,7 +503,9 @@ describe("Admin Routes", () => {
         const metadataAfter = (await mockEnv.EMAIL_STORAGE.get(
           feedMetadataKey,
           "json",
-        )) as { emails: Array<{ key: string; subject: string; receivedAt: number }> } | null;
+        )) as {
+          emails: Array<{ key: string; subject: string; receivedAt: number }>;
+        } | null;
         expect(metadataAfter?.emails.length).toBe(0);
       });
     });

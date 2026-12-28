@@ -27,6 +27,7 @@ Core goals:
 - `src/routes/inbound.ts`: email ingestion endpoint
 - `src/utils/email-parser.ts`: turns a ForwardEmail payload into a stored email
 - `src/utils/email-content.ts`: turns an email body into safe HTML
+- `src/utils/feed-address.ts`: builds a feed's addresses and checks the key in a request
 - `src/utils/storage.ts`: stores an email and lists it in the feed metadata
 - `src/routes/rss.ts`: RSS rendering endpoint
 - `src/routes/admin.ts`: admin UI and feed/email management
@@ -38,9 +39,10 @@ Core goals:
 Current keys used by routes:
 
 - `feeds:list` -> `{ feeds: Array<{ id, title }> }`
-- `feeds:list.feeds[].description` -> optional description (used to keep the dashboard fast; older data may omit it)
+- `feeds:list.feeds[].description` -> optional description (older data may omit it)
 - `feed:<feedId>:config` -> feed config object
 - `feed:<feedId>:config.allowed_senders` -> optional sender allowlist (email or domain)
+- `feed:<feedId>:config.feed_key` -> the random key in the feed's address (`src/utils/feed-address.ts`). A feed without one answers 404.
 - `feed:<feedId>:metadata` -> `{ emails: Array<{ key, subject, receivedAt }> }`
 - `feed:<feedId>:<emailId>` -> stored email body/metadata. `emailId` is a hash of the email, and is also its RSS guid.
 - `feed:<feedId>:<timestamp>` and `feed:<feedId>:email:<timestamp>` -> emails stored before IDs existed

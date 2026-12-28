@@ -13,6 +13,7 @@ describe("RSS Routes", () => {
   let request: (path: string, init?: RequestInit) => Promise<Response>;
 
   const feedId = "paper.frost.31";
+  const key = "0123456789abcdef0123456789abcdef";
   // An email stored before IDs existed is keyed by storage time, while
   // receivedAt is the email's own Date header — they always differ.
   const receivedAt = 1782758098000;
@@ -53,6 +54,7 @@ describe("RSS Routes", () => {
       language: "en",
       site_url: `https://wrong-domain.com/rss/${feedId}`,
       feed_url: `https://wrong-domain.com/rss/${feedId}`,
+      feed_key: key,
       created_at: receivedAt,
     };
     const metadata: FeedMetadata = {
@@ -80,35 +82,58 @@ describe("RSS Routes", () => {
     );
   });
 
+  describe("the key in an address", () => {
+    const paths = [`/rss/${feedId}`, `/rss/${feedId}/emails/${storedAt}`];
+
+    it.each(paths)("opens %s only when it is the feed's own", async (path) => {
+      const url = `${ORIGIN}${path}`;
+      expect((await request(`${url}?k=${key}`)).status).toBe(200);
+      const wrong = `${key.slice(0, -1)}0`;
+      for (const query of ["", "?k=", `?k=${key.slice(1)}`, `?k=${wrong}`]) {
+        expect((await request(`${url}${query}`)).status).toBe(404);
+      }
+    });
+
+    it.each(paths)("leaves %s shut while the feed has none", async (path) => {
+      const configKey = `feed:${feedId}:config`;
+      const config = await mockEnv.EMAIL_STORAGE.get(configKey, "json");
+      delete config.feed_key;
+      await mockEnv.EMAIL_STORAGE.put(configKey, JSON.stringify(config));
+      for (const query of ["", "?k=", "?k=undefined"]) {
+        expect((await request(`${ORIGIN}${path}${query}`)).status).toBe(404);
+      }
+    });
+  });
+
   describe("GET /rss/:feedId", () => {
     it("returns 404 for an unknown feed", async () => {
-      const res = await request(`${ORIGIN}/rss/no.such.feed`);
+      const res = await request(`${ORIGIN}/rss/no.such.feed?k=${key}`);
       expect(res.status).toBe(404);
     });
 
     it("builds channel and item URLs from the request origin, not DOMAIN or stored config", async () => {
-      const res = await request(`${ORIGIN}/rss/${feedId}`);
+      const res = await request(`${ORIGIN}/rss/${feedId}?k=${key}`);
       expect(res.status).toBe(200);
       const xml = await res.text();
-      expect(xml).toContain(`<link>${ORIGIN}/rss/${feedId}</link>`);
+      expect(xml).toContain(`<link>${ORIGIN}/rss/${feedId}?k=${key}</link>`);
       expect(xml).not.toContain("wrong-domain.com");
       expect(xml).not.toContain(`https://${mockEnv.DOMAIN}/`);
     });
 
     it("links items by their KV key timestamp so the links resolve", async () => {
-      const res = await request(`${ORIGIN}/rss/${feedId}`);
+      const res = await request(`${ORIGIN}/rss/${feedId}?k=${key}`);
       const xml = await res.text();
       expect(xml).toContain(
-        `<link>${ORIGIN}/rss/${feedId}/emails/${storedAt}</link>`,
+        `<link>${ORIGIN}/rss/${feedId}/emails/${storedAt}?k=${key}</link>`,
       );
       expect(xml).toContain(
-        `<link>${ORIGIN}/rss/${feedId}/emails/${legacyStoredAt}</link>`,
+        `<link>${ORIGIN}/rss/${feedId}/emails/${legacyStoredAt}?k=${key}</link>`,
       );
     });
 
     it("leaves out an email it cannot read and publishes the others", async () => {
       await mockEnv.EMAIL_STORAGE.put(emailKey, "{not json");
-      const res = await request(`${ORIGIN}/rss/${feedId}`);
+      const res = await request(`${ORIGIN}/rss/${feedId}?k=${key}`);
       expect(res.status).toBe(200);
       const items = readFeed(await res.text());
       expect(items.map((item) => item.title)).toEqual(["Older issue"]);
@@ -117,7 +142,9 @@ describe("RSS Routes", () => {
 
   describe("GET /rss/:feedId/emails/:timestamp", () => {
     it("renders the stored email as HTML", async () => {
-      const res = await request(`${ORIGIN}/rss/${feedId}/emails/${storedAt}`);
+      const res = await request(
+        `${ORIGIN}/rss/${feedId}/emails/${storedAt}?k=${key}`,
+      );
       expect(res.status).toBe(200);
       expect(res.headers.get("Content-Type")).toContain("text/html");
       const body = await res.text();
@@ -127,7 +154,7 @@ describe("RSS Routes", () => {
 
     it("resolves emails stored under the legacy feed:<id>:email:<ts> key format", async () => {
       const res = await request(
-        `${ORIGIN}/rss/${feedId}/emails/${legacyStoredAt}`,
+        `${ORIGIN}/rss/${feedId}/emails/${legacyStoredAt}?k=${key}`,
       );
       expect(res.status).toBe(200);
       const body = await res.text();
@@ -135,14 +162,18 @@ describe("RSS Routes", () => {
     });
 
     it("isolates the page from the rest of the site", async () => {
-      const res = await request(`${ORIGIN}/rss/${feedId}/emails/${storedAt}`);
+      const res = await request(
+        `${ORIGIN}/rss/${feedId}/emails/${storedAt}?k=${key}`,
+      );
       const policy = res.headers.get("Content-Security-Policy");
       expect(policy).toMatch(/^sandbox /);
       expect(policy).not.toMatch(/allow-scripts|allow-same-origin/);
     });
 
     it("returns 404 for a missing email", async () => {
-      const res = await request(`${ORIGIN}/rss/${feedId}/emails/1234567890`);
+      const res = await request(
+        `${ORIGIN}/rss/${feedId}/emails/1234567890?k=${key}`,
+      );
       expect(res.status).toBe(404);
     });
   });

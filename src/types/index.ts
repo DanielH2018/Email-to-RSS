@@ -24,6 +24,8 @@ export interface FeedConfig {
   language: string;
   site_url: string;
   feed_url: string;
+  // Absent on feeds made before addresses had keys, until a new address is made
+  feed_key?: string;
   author?: string;
   created_at: number;
   updated_at?: number;

@@ -13,6 +13,7 @@ import { handle as handleInbound } from "./inbound";
 import { handle as handleRSS } from "./rss";
 
 const OTHER_FEED_ID = "river.stone.11";
+const FEED_KEY = "0123456789abcdef0123456789abcdef";
 
 describe("Inbound route", () => {
   let mockEnv: ReturnType<typeof createMockEnv>;
@@ -23,7 +24,11 @@ describe("Inbound route", () => {
   const createFeed = async (feedId: string, allowedSenders: string[] = []) => {
     await mockEnv.EMAIL_STORAGE.put(
       `feed:${feedId}:config`,
-      JSON.stringify({ title: "Feed", allowed_senders: allowedSenders }),
+      JSON.stringify({
+        title: "Feed",
+        allowed_senders: allowedSenders,
+        feed_key: FEED_KEY,
+      }),
     );
     await mockEnv.EMAIL_STORAGE.put(
       `feed:${feedId}:metadata`,
@@ -37,7 +42,11 @@ describe("Inbound route", () => {
   };
 
   const subjects = async (feedId = FEED_ID) => {
-    const response = await app.request(`/rss/${feedId}`, {}, mockEnv);
+    const response = await app.request(
+      `/rss/${feedId}?k=${FEED_KEY}`,
+      {},
+      mockEnv,
+    );
     return readFeed(await response.text()).map((item) => item.title);
   };
 
@@ -252,7 +261,11 @@ describe("Inbound route", () => {
         const payload = await webhookPayload(email());
         expect((await deliver(payload)).status).toBe(200);
       }
-      const response = await app.request(`/rss/${FEED_ID}`, {}, mockEnv);
+      const response = await app.request(
+        `/rss/${FEED_ID}?k=${FEED_KEY}`,
+        {},
+        mockEnv,
+      );
       const items = readFeed(await response.text());
       expect(items).toHaveLength(20);
       for (const item of items) {
