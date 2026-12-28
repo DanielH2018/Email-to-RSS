@@ -7,10 +7,8 @@
     ":semanticCommitsDisabled"
   ],
   "forkProcessing": "enabled",
-  "schedule": ["before 6am"],
   "rebaseWhen": "conflicted",
   "vulnerabilityAlerts": {
-    "schedule": ["at any time"],
     "minimumReleaseAge": "1 day"
   },
   "packageRules": [
