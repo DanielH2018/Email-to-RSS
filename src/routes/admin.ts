@@ -11,7 +11,9 @@ import {
   EmailData,
   FeedListItem,
 } from "../types";
+import { feedUrl, newFeedKey } from "../utils/feed-address";
 import { generateFeedId } from "../utils/id-generator";
+import { getFeedConfig } from "../utils/storage";
 import { designSystem } from "../styles/index";
 import { interactiveScripts } from "../scripts/index";
 
@@ -31,6 +33,17 @@ export default app;
 
 const ADMIN_COOKIE_NAME = "admin_auth";
 const ADMIN_COOKIE_MAX_AGE = 60 * 60 * 24 * 7; // 1 week
+
+/** The feed's address, or what the pages show for a feed that has none. */
+function shownAddress(
+  origin: string,
+  feedId: string,
+  config: FeedConfig | null,
+): string {
+  return config?.feed_key
+    ? feedUrl(origin, feedId, config.feed_key)
+    : "No address yet: make one on the feed's Emails page";
+}
 
 function waitUntilSafe(c: Context, promise: Promise<unknown>) {
   // Hono throws when ExecutionContext isn't present (ex: Node unit tests).
@@ -260,12 +273,19 @@ app.get("/", async (c) => {
   // List all feeds
   const feedList = await listAllFeeds(emailStorage);
 
-  // Keep the dashboard fast: avoid N KV reads for N feeds.
-  // We store title/description in `feeds:list` (description is optional for older data).
-  const feedsWithConfig = feedList.map((feed) => ({
-    ...feed,
-    description: feed.description || "",
-  }));
+  // The title and description are in `feeds:list` (description is optional for
+  // older data). The key of the address is in each config, read all at once.
+  const feedsWithConfig = await Promise.all(
+    feedList.map(async (feed) => ({
+      ...feed,
+      description: feed.description || "",
+      rssUrl: shownAddress(
+        url.origin,
+        feed.id,
+        await getFeedConfig(emailStorage, feed.id),
+      ),
+    })),
+  );
 
   const viewHref = (nextView: "list" | "table") => {
     const nextUrl = new URL(url);
@@ -476,7 +496,7 @@ app.get("/", async (c) => {
                           <tbody id="feed-table-body">
                             ${feedsWithConfig.map((feed) => {
                               const emailAddress = `${feed.id}@${env.DOMAIN}`;
-                              const rssUrl = `${url.origin}/rss/${feed.id}`;
+                              const { rssUrl } = feed;
                               const titleDisplay = clampText(feed.title, 160);
                               const titleHover = clampText(feed.title, 1000);
                               const sortTitle = titleHover.toLowerCase();
@@ -677,7 +697,7 @@ app.get("/", async (c) => {
                   <ul class="feed-list">
                     ${feedsWithConfig.map((feed) => {
                       const emailAddress = `${feed.id}@${env.DOMAIN}`;
-                      const rssUrl = `${url.origin}/rss/${feed.id}`;
+                      const { rssUrl } = feed;
                       const titleDisplay = clampText(feed.title, 140);
                       const titleHover = clampText(feed.title, 1000);
                       const descDisplay = clampText(feed.description || "", 240);
@@ -1527,6 +1547,7 @@ app.post("/feeds/create", async (c) => {
       language: parsedData.language,
       site_url: `${origin}/rss/${feedId}`,
       feed_url: `${origin}/rss/${feedId}`,
+      feed_key: newFeedKey(),
       allowed_senders: parsedData.allowedSenders,
       created_at: Date.now(),
       updated_at: Date.now(),
@@ -1641,6 +1662,27 @@ ${(feedConfig.allowed_senders || []).join("\n")}</textarea
       `,
     ),
   );
+});
+
+// Give the feed an address with a new key, which shuts the old address
+app.post("/feeds/:feedId/address", async (c) => {
+  const env = c.env as unknown as Env;
+  const feedId = c.req.param("feedId");
+
+  const feedConfig = await getFeedConfig(env.EMAIL_STORAGE, feedId);
+  if (!feedConfig) {
+    return c.text("Feed not found", 404);
+  }
+
+  await env.EMAIL_STORAGE.put(
+    `feed:${feedId}:config`,
+    JSON.stringify({
+      ...feedConfig,
+      feed_key: newFeedKey(),
+      updated_at: Date.now(),
+    }),
+  );
+  return c.redirect(`/admin/feeds/${feedId}/emails`);
 });
 
 // Update feed
@@ -2032,6 +2074,8 @@ app.get("/feeds/:feedId/emails", async (c) => {
     return c.text("Feed not found", 404);
   }
 
+  const rssUrl = shownAddress(origin, feedId, feedConfig);
+
   return c.html(
     layout(
       `${feedConfig.title} - Emails`,
@@ -2104,8 +2148,8 @@ app.get("/feeds/:feedId/emails", async (c) => {
                 <div class="copyable-content">
                   <span
                     class="copyable-value"
-                    data-copy="${origin}/rss/${feedId}"
-                    >${origin}/rss/${feedId}</span
+                    data-copy="${rssUrl}"
+                    >${rssUrl}</span
                   >
                   <div class="copy-icon-container">
                     <svg
@@ -2148,6 +2192,19 @@ app.get("/feeds/:feedId/emails", async (c) => {
                 </div>
               </div>
             </div>
+            <form
+              action="/admin/feeds/${feedId}/address"
+              method="post"
+              onsubmit="return confirm('Make a new address? The old one stops working.')"
+            >
+              <button type="submit" class="button button-secondary">
+                Make a New Address
+              </button>
+              <small
+                >Copy the new address into your reader. A change can take a
+                minute to reach every location.</small
+              >
+            </form>
           </div>
 
 	          <h2>

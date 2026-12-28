@@ -19,7 +19,7 @@ Email-to-RSS keeps the same workflow while avoiding shared domains and shared da
 - Unique newsletter addresses per feed (for example `apple.mountain.42@yourdomain.com`)
 - ForwardEmail webhook ingestion with source-IP verification
 - Optional per-feed sender allowlist (`email@domain.com`, `domain.com` or `@domain.com`; a domain does not cover its subdomains)
-- RSS generation on demand (`/rss/:feedId`)
+- RSS generation on demand, at an address with a random key (`/rss/:feedId?k=<key>`)
 - Cloudflare KV storage for feed config + email metadata/content
 - Password-protected admin UI
 - Fully self-hosted on your Cloudflare account
@@ -29,7 +29,7 @@ Email-to-RSS keeps the same workflow while avoiding shared domains and shared da
 1. ForwardEmail forwards inbound messages to `https://yourdomain.com/api/inbound`.
 2. The Worker validates the request source against the IPv4 and IPv6 addresses of the ForwardEmail MX servers.
 3. The Worker parses the email and stores it in KV for every feed among its recipients.
-4. `https://yourdomain.com/rss/:feedId` renders RSS from stored items.
+4. `https://yourdomain.com/rss/:feedId?k=<key>` renders RSS from stored items.
 5. `/admin` provides feed management and email deletion.
 
 Main routes:
@@ -119,6 +119,7 @@ npm run build
 - Admin auth uses a signed, `HttpOnly`, `Secure`, `SameSite=Strict` cookie.
 - A signed-out admin request whose `Accept` header includes `application/json` gets a 401 with a JSON error; every other one is redirected to the login page.
 - Admin responses are `no-store` to avoid cache leakage.
+- A feed and its email pages answer only at an address with the feed's key. Copy the address from the admin page. **Make a New Address** on a feed's Emails page replaces the key, and the old address then stops working. A feed made before addresses had keys needs that step once.
 - For high-value feeds, set `Allowed senders` so only known sender addresses/domains are accepted.
 - You should use a strong admin password and rotate periodically.
 

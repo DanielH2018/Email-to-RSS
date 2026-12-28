@@ -4,6 +4,7 @@ import type { EmailData, FeedConfig } from "../types";
 import { generateRssFeed } from "./feed-generator";
 
 const ORIGIN = "https://feeds.example.com";
+const LINK = `${ORIGIN}/rss/apple.mountain.42/emails/0123abcd?k=00ff`;
 
 const config: FeedConfig = {
   title: "Feed",
@@ -23,8 +24,7 @@ const publish = (email: Partial<EmailData>) => {
     headers: {},
     ...email,
   };
-  const items = [{ data, linkId: "0123abcd" }];
-  return readFeed(generateRssFeed(config, items, ORIGIN, "apple.mountain.42"));
+  return readFeed(generateRssFeed(config, [{ data, link: LINK }]));
 };
 
 describe("generateRssFeed", () => {
@@ -66,8 +66,6 @@ describe("generateRssFeed", () => {
 
   it("links to an email that is too large for the feed", () => {
     const [item] = publish({ content: "a".repeat(500_001) });
-    expect(item["content:encoded"]).toContain(
-      `<a href="${ORIGIN}/rss/apple.mountain.42/emails/0123abcd">`,
-    );
+    expect(item["content:encoded"]).toContain(`<a href="${LINK}">`);
   });
 });

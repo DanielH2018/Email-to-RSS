@@ -2,12 +2,10 @@ import { Feed } from 'feed';
 import { FeedConfig, EmailData } from '../types';
 import { escapeHtml } from './email-content';
 
-// An email plus the trailing timestamp of its KV key, which is the only
-// identifier the email view route can resolve (receivedAt is the email's
-// Date header and never matches the key)
+// An email plus the address of its own page
 export interface RssItem {
   data: EmailData;
-  linkId: string;
+  link: string;
 }
 
 // A feed carries up to 20 emails and repeats each body, so one huge email could
@@ -22,9 +20,7 @@ const INVALID_XML_CHARS = /[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g;
  */
 export function generateRssFeed(
   feedConfig: FeedConfig,
-  items: RssItem[],
-  baseUrl: string,
-  feedId: string
+  items: RssItem[]
 ): string {
   // Create a new feed
   const feed = new Feed({
@@ -46,9 +42,8 @@ export function generateRssFeed(
   });
 
   // Add each email as a feed item
-  for (const { data: email, linkId } of items) {
+  for (const { data: email, link } of items) {
     const date = new Date(email.receivedAt);
-    const link = `${baseUrl}/rss/${feedId}/emails/${linkId}`;
     const content = feedContent(email.content, link);
     // Readers tell items apart by this ID, so an email stored without one keeps
     // the formula it was first published under
