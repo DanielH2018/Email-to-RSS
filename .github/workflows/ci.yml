@@ -22,7 +22,10 @@ jobs:
       - run: npm test
       - name: Bundle with placeholder config
         run: |
-          sed 's/REPLACE_WITH_COMPATIBILITY_DATE/2025-01-01/' wrangler-example.toml > wrangler.toml
+          sed 's/REPLACE_WITH_COMPATIBILITY_DATE/2025-01-01/' wrangler-example.toml > "$RUNNER_TEMP/full.toml"
+          awk -f scripts/without-routes.awk "$RUNNER_TEMP/full.toml" > wrangler.toml
+          grep -q custom_domain "$RUNNER_TEMP/full.toml"
+          if grep -E 'custom_domain|^routes?[[:space:]]*=' wrangler.toml; then exit 1; fi
           npx wrangler deploy --dry-run --env production --outdir=dist
 
   deploy:
@@ -44,7 +47,15 @@ jobs:
           WRANGLER_TOML: ${{ secrets.WRANGLER_TOML }}
         run: |
           test -n "$WRANGLER_TOML" || { echo "::error::The WRANGLER_TOML secret is empty"; exit 1; }
-          printf '%s\n' "$WRANGLER_TOML" > wrangler.toml
+          printf '%s\n' "$WRANGLER_TOML" > "$RUNNER_TEMP/full.toml"
+          # The token cannot change routes, so the deploy names none.
+          awk -f scripts/without-routes.awk "$RUNNER_TEMP/full.toml" > wrangler.toml
+          if grep -qE '^routes?[[:space:]]*=|custom_domain' wrangler.toml; then
+            echo "::error::WRANGLER_TOML declares a route outside the routes list of [env.production]"; exit 1
+          fi
+          # Without routes, wrangler publishes on workers.dev unless the file says no.
+          sed -n '/^\[env\.production\]/,/^\[env\.production\./p' wrangler.toml | grep -qE '^workers_dev *= *false' \
+            || { echo "::error::[env.production] needs workers_dev = false"; exit 1; }
       - uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -53,7 +64,7 @@ jobs:
       - name: Check the admin login page answers
         run: |
           # DOMAIN names the mail domain, which can differ from the host the Worker is routed on.
-          host=$(sed -n '/^\[env\.production\]/,$ s/.*pattern *= *"\([^"]*\)".*custom_domain *= *true.*/\1/p' wrangler.toml | head -n1)
-          test -n "$host" || { echo "::error::No custom_domain route under [env.production] in wrangler.toml"; exit 1; }
+          host=$(sed -n '/^\[env\.production\]/,$ s/.*pattern *= *"\([^"]*\)".*custom_domain *= *true.*/\1/p' "$RUNNER_TEMP/full.toml" | head -n1)
+          test -n "$host" || { echo "::error::No custom_domain route under [env.production] in WRANGLER_TOML"; exit 1; }
           curl --fail --silent --show-error --retry 5 --retry-delay 10 --retry-all-errors \
             -o /dev/null "https://$host/admin/login"
