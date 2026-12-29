@@ -73,7 +73,7 @@ Notes:
 
 - Tests run in Node environment (`vitest.config.ts`), not DOM.
 - Build test emails with `src/test/emails.ts`, which parses them with the library and options that ForwardEmail uses. Use no real mail.
-- Hono v4 test requests pass env as the 3rd arg: `app.request(path, init, env)`.
+- Hono test requests pass env as the 3rd arg: `app.request(path, init, env)`.
 - Some tests intentionally hit validation errors; stderr logs are expected.
 
 ## Security assumptions

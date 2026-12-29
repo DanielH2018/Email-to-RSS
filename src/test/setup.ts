@@ -164,7 +164,7 @@ export const server = setupServer();
 // Setup before tests
 beforeAll(() => {
   // Setup MSW server
-  server.listen({ onUnhandledRequest: "error" });
+  server.listen({ onUnhandledFrame: "error" });
 
   // Mock Cloudflare Workers runtime globals
   global.caches = {
