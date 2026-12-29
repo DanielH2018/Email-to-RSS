@@ -3567,8 +3567,10 @@ app.post("/api/feeds/:feedId/update", async (c) => {
 
   try {
     // Parse JSON data from request
-    const data = await c.req.json();
-    const { title, description } = data;
+    const { title, description } = (await c.req.json()) as {
+      title?: unknown;
+      description?: unknown;
+    };
 
     // Validate inputs
     const parsedData = updateFeedSchema.parse({
