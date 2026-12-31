@@ -128,6 +128,49 @@ const authSchema = z.object({
   password: z.string().min(1, "Password is required"),
 });
 
+/** A value that a click copies. Without a label it is the compact table cell. */
+function copyable(label: string | null, value: string) {
+  return html`<div class="copyable${label ? "" : " copyable-inline"}">
+    ${label ? html`<span class="copyable-label">${label}:</span>` : ""}
+    <div class="copyable-content">
+      <span class="copyable-value" data-copy="${value}" title="${value}"
+        >${value}</span
+      >
+      <div class="copy-icon-container">
+        <svg
+          class="copy-icon copy-icon-original"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+          <path
+            d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
+          ></path>
+        </svg>
+        <svg
+          class="copy-icon copy-icon-success"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M20 6L9 17l-5-5"></path>
+        </svg>
+      </div>
+    </div>
+  </div>`;
+}
+
 // Base HTML layout with design system
 const layout = (title: string, content: any) => {
   return html`<!DOCTYPE html>
@@ -519,108 +562,10 @@ app.get("/", async (c) => {
                                   </td>
                                   <td><code>${feed.id}</code></td>
                                   <td>
-                                    <div class="copyable copyable-inline">
-                                      <div class="copyable-content">
-                                        <span
-                                          class="copyable-value"
-                                          data-copy="${emailAddress}"
-                                          title="${emailAddress}"
-                                          >${emailAddress}</span
-                                        >
-                                        <div class="copy-icon-container">
-                                          <svg
-                                            class="copy-icon copy-icon-original"
-                                            width="16"
-                                            height="16"
-                                            viewBox="0 0 24 24"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            stroke-width="2"
-                                            stroke-linecap="round"
-                                            stroke-linejoin="round"
-                                          >
-                                            <rect
-                                              x="9"
-                                              y="9"
-                                              width="13"
-                                              height="13"
-                                              rx="2"
-                                              ry="2"
-                                            ></rect>
-                                            <path
-                                              d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
-                                            ></path>
-                                          </svg>
-                                          <svg
-                                            class="copy-icon copy-icon-success"
-                                            width="16"
-                                            height="16"
-                                            viewBox="0 0 24 24"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            stroke-width="2"
-                                            stroke-linecap="round"
-                                            stroke-linejoin="round"
-                                          >
-                                            <path
-                                              d="M20 6L9 17l-5-5"
-                                            ></path>
-                                          </svg>
-                                        </div>
-                                      </div>
-                                    </div>
+                                    ${copyable(null, emailAddress)}
                                   </td>
                                   <td>
-                                    <div class="copyable copyable-inline">
-                                      <div class="copyable-content">
-                                        <span
-                                          class="copyable-value"
-                                          data-copy="${rssUrl}"
-                                          title="${rssUrl}"
-                                          >${rssUrl}</span
-                                        >
-                                        <div class="copy-icon-container">
-                                          <svg
-                                            class="copy-icon copy-icon-original"
-                                            width="16"
-                                            height="16"
-                                            viewBox="0 0 24 24"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            stroke-width="2"
-                                            stroke-linecap="round"
-                                            stroke-linejoin="round"
-                                          >
-                                            <rect
-                                              x="9"
-                                              y="9"
-                                              width="13"
-                                              height="13"
-                                              rx="2"
-                                              ry="2"
-                                            ></rect>
-                                            <path
-                                              d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
-                                            ></path>
-                                          </svg>
-                                          <svg
-                                            class="copy-icon copy-icon-success"
-                                            width="16"
-                                            height="16"
-                                            viewBox="0 0 24 24"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            stroke-width="2"
-                                            stroke-linecap="round"
-                                            stroke-linejoin="round"
-                                          >
-                                            <path
-                                              d="M20 6L9 17l-5-5"
-                                            ></path>
-                                          </svg>
-                                        </div>
-                                      </div>
-                                    </div>
+                                    ${copyable(null, rssUrl)}
                                   </td>
                                   <td>
                                     <div class="row-actions">
@@ -699,104 +644,8 @@ app.get("/", async (c) => {
                           </div>
 
                           <div style="margin-bottom: var(--spacing-md);">
-                            <div class="copyable">
-                              <span class="copyable-label">Email:</span>
-                              <div class="copyable-content">
-                                <span
-                                  class="copyable-value"
-                                  data-copy="${emailAddress}"
-                                  title="${emailAddress}"
-                                  >${emailAddress}</span
-                                >
-                                <div class="copy-icon-container">
-                                  <svg
-                                    class="copy-icon copy-icon-original"
-                                    width="16"
-                                    height="16"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    stroke-width="2"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                  >
-                                    <rect
-                                      x="9"
-                                      y="9"
-                                      width="13"
-                                      height="13"
-                                      rx="2"
-                                      ry="2"
-                                    ></rect>
-                                    <path
-                                      d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
-                                    ></path>
-                                  </svg>
-                                  <svg
-                                    class="copy-icon copy-icon-success"
-                                    width="16"
-                                    height="16"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    stroke-width="2"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                  >
-                                    <path d="M20 6L9 17l-5-5"></path>
-                                  </svg>
-                                </div>
-                              </div>
-                            </div>
-                            <div class="copyable">
-                              <span class="copyable-label">RSS Feed:</span>
-                              <div class="copyable-content">
-                                <span
-                                  class="copyable-value"
-                                  data-copy="${rssUrl}"
-                                  title="${rssUrl}"
-                                  >${rssUrl}</span
-                                >
-                                <div class="copy-icon-container">
-                                  <svg
-                                    class="copy-icon copy-icon-original"
-                                    width="16"
-                                    height="16"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    stroke-width="2"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                  >
-                                    <rect
-                                      x="9"
-                                      y="9"
-                                      width="13"
-                                      height="13"
-                                      rx="2"
-                                      ry="2"
-                                    ></rect>
-                                    <path
-                                      d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
-                                    ></path>
-                                  </svg>
-                                  <svg
-                                    class="copy-icon copy-icon-success"
-                                    width="16"
-                                    height="16"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    stroke-width="2"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                  >
-                                    <path d="M20 6L9 17l-5-5"></path>
-                                  </svg>
-                                </div>
-                              </div>
-                            </div>
+                            ${copyable("Email", emailAddress)}
+                            ${copyable("RSS Feed", rssUrl)}
                           </div>
 
                           <div class="feed-buttons">
@@ -1933,102 +1782,8 @@ app.get("/feeds/:feedId/emails", async (c) => {
           <div class="card">
             <h2>Feed Details</h2>
             <div>
-              <div class="copyable">
-                <span class="copyable-label">Email Address:</span>
-                <div class="copyable-content">
-                  <span
-                    class="copyable-value"
-                    data-copy="${feedId}@${env.DOMAIN}"
-                    >${feedId}@${env.DOMAIN}</span
-                  >
-                  <div class="copy-icon-container">
-                    <svg
-                      class="copy-icon copy-icon-original"
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <rect
-                        x="9"
-                        y="9"
-                        width="13"
-                        height="13"
-                        rx="2"
-                        ry="2"
-                      ></rect>
-                      <path
-                        d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
-                      ></path>
-                    </svg>
-                    <svg
-                      class="copy-icon copy-icon-success"
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <path d="M20 6L9 17l-5-5"></path>
-                    </svg>
-                  </div>
-                </div>
-              </div>
-              <div class="copyable">
-                <span class="copyable-label">RSS Feed:</span>
-                <div class="copyable-content">
-                  <span
-                    class="copyable-value"
-                    data-copy="${rssUrl}"
-                    >${rssUrl}</span
-                  >
-                  <div class="copy-icon-container">
-                    <svg
-                      class="copy-icon copy-icon-original"
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <rect
-                        x="9"
-                        y="9"
-                        width="13"
-                        height="13"
-                        rx="2"
-                        ry="2"
-                      ></rect>
-                      <path
-                        d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
-                      ></path>
-                    </svg>
-                    <svg
-                      class="copy-icon copy-icon-success"
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <path d="M20 6L9 17l-5-5"></path>
-                    </svg>
-                  </div>
-                </div>
-              </div>
+              ${copyable("Email Address", `${feedId}@${env.DOMAIN}`)}
+              ${copyable("RSS Feed", rssUrl)}
             </div>
             <form
               action="/admin/feeds/${feedId}/address"
@@ -2836,198 +2591,13 @@ app.get("/emails/:emailKey", async (c) => {
           <div class="card">
             <div class="email-meta">
               <div class="email-metadata-grid">
-                <div class="copyable">
-                  <span class="copyable-label">Subject:</span>
-                  <div class="copyable-content">
-                    <span
-                      class="copyable-value"
-                      data-copy="${emailData.subject}"
-                      >${emailData.subject}</span
-                    >
-                    <div class="copy-icon-container">
-                      <svg
-                        class="copy-icon copy-icon-original"
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <rect
-                          x="9"
-                          y="9"
-                          width="13"
-                          height="13"
-                          rx="2"
-                          ry="2"
-                        ></rect>
-                        <path
-                          d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
-                        ></path>
-                      </svg>
-                      <svg
-                        class="copy-icon copy-icon-success"
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <path d="M20 6L9 17l-5-5"></path>
-                      </svg>
-                    </div>
-                  </div>
-                </div>
-                <div class="copyable">
-                  <span class="copyable-label">Received:</span>
-                  <div class="copyable-content">
-                    <span
-                      class="copyable-value"
-                      data-copy="${new Date(
-                        emailData.receivedAt,
-                      ).toLocaleString()}"
-                      >${new Date(emailData.receivedAt).toLocaleString()}</span
-                    >
-                    <div class="copy-icon-container">
-                      <svg
-                        class="copy-icon copy-icon-original"
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <rect
-                          x="9"
-                          y="9"
-                          width="13"
-                          height="13"
-                          rx="2"
-                          ry="2"
-                        ></rect>
-                        <path
-                          d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
-                        ></path>
-                      </svg>
-                      <svg
-                        class="copy-icon copy-icon-success"
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <path d="M20 6L9 17l-5-5"></path>
-                      </svg>
-                    </div>
-                  </div>
-                </div>
-                <div class="copyable">
-                  <span class="copyable-label">From:</span>
-                  <div class="copyable-content">
-                    <span class="copyable-value" data-copy="${emailData.from}"
-                      >${emailData.from}</span
-                    >
-                    <div class="copy-icon-container">
-                      <svg
-                        class="copy-icon copy-icon-original"
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <rect
-                          x="9"
-                          y="9"
-                          width="13"
-                          height="13"
-                          rx="2"
-                          ry="2"
-                        ></rect>
-                        <path
-                          d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
-                        ></path>
-                      </svg>
-                      <svg
-                        class="copy-icon copy-icon-success"
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <path d="M20 6L9 17l-5-5"></path>
-                      </svg>
-                    </div>
-                  </div>
-                </div>
-                <div class="copyable">
-                  <span class="copyable-label">To:</span>
-                  <div class="copyable-content">
-                    <span
-                      class="copyable-value"
-                      data-copy="${feedId}@${env.DOMAIN}"
-                      >${feedId}@${env.DOMAIN}</span
-                    >
-                    <div class="copy-icon-container">
-                      <svg
-                        class="copy-icon copy-icon-original"
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <rect
-                          x="9"
-                          y="9"
-                          width="13"
-                          height="13"
-                          rx="2"
-                          ry="2"
-                        ></rect>
-                        <path
-                          d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
-                        ></path>
-                      </svg>
-                      <svg
-                        class="copy-icon copy-icon-success"
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <path d="M20 6L9 17l-5-5"></path>
-                      </svg>
-                    </div>
-                  </div>
-                </div>
+                ${copyable("Subject", emailData.subject)}
+                ${copyable(
+                  "Received",
+                  new Date(emailData.receivedAt).toLocaleString(),
+                )}
+                ${copyable("From", emailData.from)}
+                ${copyable("To", `${feedId}@${env.DOMAIN}`)}
               </div>
             </div>
 

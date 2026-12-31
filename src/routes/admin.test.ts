@@ -485,6 +485,26 @@ describe("Admin Routes", () => {
         expect(frame).not.toMatch(/allow-scripts|allow-same-origin/);
       });
 
+      it("escapes a stranger's subject in the copy field", async () => {
+        await mockEnv.EMAIL_STORAGE.put(
+          "feed:apple.mountain.42:1",
+          JSON.stringify({
+            subject: `"><img src=x> 'a'`,
+            from: "a",
+            content: "",
+            receivedAt: 1,
+          }),
+        );
+
+        const res = await request("/admin/emails/feed:apple.mountain.42:1", {
+          headers: { Cookie: await loginAndGetCookie() },
+        });
+
+        expect(await res.text()).toContain(
+          'data-copy="&quot;&gt;&lt;img src=x&gt; &#39;a&#39;"',
+        );
+      });
+
       it("should return JSON for email deletion when requested", async () => {
         const authCookie = await loginAndGetCookie();
         const formData = new FormData();
