@@ -13,10 +13,10 @@ Email-to-RSS keeps the same workflow while avoiding shared domains and shared da
 ## Features
 
 - One-click feed creation from an admin dashboard
-- Bulk feed/email deletion from the admin dashboard (safe checkbox-based flow)
+- Bulk deletion of a feed's emails (safe checkbox-based flow)
 - Deleting a feed also deletes its stored emails
 - Inline double-confirm delete interactions with toast feedback in the admin dashboard
-- Resizable + sortable table columns in the admin dashboard (Table view)
+- Resizable + sortable columns in a feed's email list
 - Unique newsletter addresses per feed (for example `apple.mountain.42@yourdomain.com`)
 - ForwardEmail webhook ingestion with source-IP verification
 - Optional per-feed sender allowlist (`email@domain.com`, `domain.com` or `@domain.com`; a domain does not cover its subdomains)

@@ -88,10 +88,10 @@ Notes:
 
 ## Spam cleanup workflow
 
-- First choice: use dashboard bulk actions (`/admin`) with search + checkbox selection.
-- Use **Table** view for bulk delete.
-- Table columns are resizable and sortable; widths persist per-browser via localStorage.
+- To delete one feed, use its **Delete** button on the dashboard (`/admin`). The search box narrows the list.
+- To delete many emails of one feed, open the feed's **Emails** page and use search + checkbox selection.
 - **Select Results** selects all rows currently shown by the search filter; **Clear Selection** unselects everything.
+- Table columns on that page are resizable and sortable; widths persist per-browser via localStorage.
 - Bulk deletes are performed asynchronously (batched requests) so the UI stays responsive.
 - Deleting a feed removes every `feed:<feedId>:` key in the request. It stays in `feeds:list` until all are gone, so a second delete continues one that hit a KV limit.
 - Avoid wildcard deletion; prefer search + small batches to reduce risk of deleting legitimate feeds.

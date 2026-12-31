@@ -143,7 +143,7 @@ describe("Admin Routes", () => {
         });
 
         expect(res.status).toBe(302); // Redirects back to dashboard
-        expect(res.headers.get("Location")).toBe("/admin?view=list");
+        expect(res.headers.get("Location")).toBe("/admin");
 
         // Verify feed was created in KV
         const feedList = (await mockEnv.EMAIL_STORAGE.get(
@@ -284,7 +284,7 @@ describe("Admin Routes", () => {
         });
 
         expect(deleteRes.status).toBe(302);
-        expect(deleteRes.headers.get("Location")).toBe("/admin?view=list");
+        expect(deleteRes.headers.get("Location")).toBe("/admin");
 
         // Verify feed was deleted
         const updatedFeedList = (await mockEnv.EMAIL_STORAGE.get(
@@ -324,69 +324,18 @@ describe("Admin Routes", () => {
         )) as { feeds: Array<{ id: string; title: string }> } | null;
         const feedId = feedList?.feeds[0].id as string;
 
-        const deleteRes = await request(
-          `/admin/feeds/${feedId}/delete?view=list`,
-          {
-            method: "POST",
-            headers: {
-              Cookie: authCookie,
-              Accept: "application/json",
-            },
+        const deleteRes = await request(`/admin/feeds/${feedId}/delete`, {
+          method: "POST",
+          headers: {
+            Cookie: authCookie,
+            Accept: "application/json",
           },
-        );
+        });
 
         expect(deleteRes.status).toBe(200);
         const payload = await deleteRes.json();
         expect(payload.ok).toBe(true);
         expect(payload.feedId).toBe(feedId);
-      });
-
-      it("should allow bulk feed deletion with valid authentication", async () => {
-        const authCookie = await loginAndGetCookie();
-
-        for (const title of ["Feed A", "Feed B"]) {
-          const formData = new FormData();
-          formData.append("title", title);
-          formData.append("description", "Test");
-          const createRes = await request("/admin/feeds/create", {
-            method: "POST",
-            headers: { Cookie: authCookie },
-            body: formData,
-          });
-          expect(createRes.status).toBe(302);
-        }
-
-        const feedListBefore = (await mockEnv.EMAIL_STORAGE.get(
-          "feeds:list",
-          "json",
-        )) as {
-          feeds: Array<{ id: string; title: string }>;
-        } | null;
-        expect(feedListBefore?.feeds.length).toBe(2);
-
-        const feedIds = feedListBefore?.feeds.map((feed) => feed.id);
-        const bulkDeleteRes = await request("/admin/feeds/bulk-delete", {
-          method: "POST",
-          headers: {
-            Cookie: authCookie,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ feedIds }),
-        });
-
-        expect(bulkDeleteRes.status).toBe(200);
-        expect(await bulkDeleteRes.json()).toMatchObject({
-          ok: true,
-          deletedFeedIds: feedIds,
-        });
-
-        const feedListAfter = (await mockEnv.EMAIL_STORAGE.get(
-          "feeds:list",
-          "json",
-        )) as {
-          feeds: Array<{ id: string; title: string }>;
-        } | null;
-        expect(feedListAfter?.feeds.length).toBe(0);
       });
     });
 
@@ -419,23 +368,10 @@ describe("Admin Routes", () => {
             Accept: "application/json",
           },
         });
-      const deleteSelected = async () =>
-        request("/admin/feeds/bulk-delete", {
-          method: "POST",
-          headers: {
-            Cookie: await loginAndGetCookie(),
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ feedIds: [FEED_ID] }),
-        });
-
-      it.each([
-        ["one feed", deleteOne],
-        ["selected feeds", deleteSelected],
-      ])("removes all of it when deleting %s", async (_, deleteFeed) => {
+      it("removes all of it", async () => {
         await seedFeed();
 
-        const res = await deleteFeed();
+        const res = await deleteOne();
 
         expect(await res.json()).toMatchObject({ ok: true });
         expect(await keysLeft()).toEqual([]);
