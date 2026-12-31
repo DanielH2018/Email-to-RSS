@@ -23,7 +23,7 @@ Core goals:
 
 - `setup.sh`: bootstraps local setup, KV namespaces, secrets, and local Wrangler config
 - `wrangler-example.toml`: template used by setup
-- `src/index.ts`: app boot + CORS + inbound IP allowlist middleware
+- `src/index.ts`: app boot + inbound IP allowlist middleware
 - `src/routes/inbound.ts`: email ingestion endpoint
 - `src/utils/email-parser.ts`: turns a ForwardEmail payload into a stored email
 - `src/utils/email-content.ts`: turns an email body into safe HTML
@@ -93,6 +93,7 @@ Notes:
 - Table columns are resizable and sortable; widths persist per-browser via localStorage.
 - **Select Results** selects all rows currently shown by the search filter; **Clear Selection** unselects everything.
 - Bulk deletes are performed asynchronously (batched requests) so the UI stays responsive.
+- Deleting a feed removes every `feed:<feedId>:` key in the request. It stays in `feeds:list` until all are gone, so a second delete continues one that hit a KV limit.
 - Avoid wildcard deletion; prefer search + small batches to reduce risk of deleting legitimate feeds.
 
 ## Cloudflare/Wrangler conventions

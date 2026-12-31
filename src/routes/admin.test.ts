@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { Hono } from "hono";
 import app from "./admin";
 import { createMockEnv } from "../test/setup";
@@ -251,22 +251,6 @@ describe("Admin Routes", () => {
         expect(payload.ok).toBe(false);
       });
 
-      it("should prevent API feed updates without authentication", async () => {
-        const res = await request("/admin/api/feeds/test-feed/update", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            title: "Updated Title",
-            description: "Updated Description",
-          }),
-        });
-
-        expect(res.status).toBe(302);
-        expect(res.headers.get("Location")).toBe("/admin/login");
-      });
-
       it("should allow feed deletion with valid authentication", async () => {
         const authCookie = await loginAndGetCookie();
         // First create a feed
@@ -380,24 +364,21 @@ describe("Admin Routes", () => {
         } | null;
         expect(feedListBefore?.feeds.length).toBe(2);
 
-        const bulkForm = new FormData();
-        for (const feed of feedListBefore?.feeds || []) {
-          bulkForm.append("feedIds", feed.id);
-        }
-
+        const feedIds = feedListBefore?.feeds.map((feed) => feed.id);
         const bulkDeleteRes = await request("/admin/feeds/bulk-delete", {
           method: "POST",
-          headers: { Cookie: authCookie },
-          body: bulkForm,
+          headers: {
+            Cookie: authCookie,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ feedIds }),
         });
 
-        expect(bulkDeleteRes.status).toBe(302);
-        expect(bulkDeleteRes.headers.get("Location")).toContain(
-          "/admin?view=list",
-        );
-        expect(bulkDeleteRes.headers.get("Location")).toContain(
-          "message=bulkDeleted",
-        );
+        expect(bulkDeleteRes.status).toBe(200);
+        expect(await bulkDeleteRes.json()).toMatchObject({
+          ok: true,
+          deletedFeedIds: feedIds,
+        });
 
         const feedListAfter = (await mockEnv.EMAIL_STORAGE.get(
           "feeds:list",
@@ -406,6 +387,81 @@ describe("Admin Routes", () => {
           feeds: Array<{ id: string; title: string }>;
         } | null;
         expect(feedListAfter?.feeds.length).toBe(0);
+      });
+    });
+
+    describe("Deleting a feed's stored mail", () => {
+      const FEED_ID = "apple.mountain.42";
+
+      // More keys than one page of the listing holds
+      const seedFeed = async () => {
+        const kv = mockEnv.EMAIL_STORAGE;
+        await kv.put(`feed:${FEED_ID}:config`, JSON.stringify({ title: "A" }));
+        await kv.put(`feed:${FEED_ID}:metadata`, `{"emails":[]}`);
+        for (let i = 0; i < 150; i++) {
+          await kv.put(`feed:${FEED_ID}:${1000 + i}`, "{}");
+        }
+        await kv.put(
+          "feeds:list",
+          JSON.stringify({ feeds: [{ id: FEED_ID, title: "A" }] }),
+        );
+      };
+      const keysLeft = async () =>
+        (await mockEnv.EMAIL_STORAGE.list({ prefix: `feed:${FEED_ID}:` })).keys;
+      const listedFeeds = async () =>
+        ((await mockEnv.EMAIL_STORAGE.get("feeds:list", "json")) as any).feeds;
+
+      const deleteOne = async () =>
+        request(`/admin/feeds/${FEED_ID}/delete`, {
+          method: "POST",
+          headers: {
+            Cookie: await loginAndGetCookie(),
+            Accept: "application/json",
+          },
+        });
+      const deleteSelected = async () =>
+        request("/admin/feeds/bulk-delete", {
+          method: "POST",
+          headers: {
+            Cookie: await loginAndGetCookie(),
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ feedIds: [FEED_ID] }),
+        });
+
+      it.each([
+        ["one feed", deleteOne],
+        ["selected feeds", deleteSelected],
+      ])("removes all of it when deleting %s", async (_, deleteFeed) => {
+        await seedFeed();
+
+        const res = await deleteFeed();
+
+        expect(await res.json()).toMatchObject({ ok: true });
+        expect(await keysLeft()).toEqual([]);
+        expect(await listedFeeds()).toEqual([]);
+      });
+
+      it("keeps a feed listed until a repeated delete has removed it all", async () => {
+        await seedFeed();
+        const kv = mockEnv.EMAIL_STORAGE;
+        const realDelete = kv.delete.bind(kv);
+        const limitReached = vi
+          .spyOn(kv, "delete")
+          .mockImplementation(async (key) => {
+            if (key.endsWith(":1120")) throw new Error("KV limit reached");
+            await realDelete(key);
+          });
+
+        const res = await deleteOne();
+
+        expect(res.status).toBe(500);
+        expect(await listedFeeds()).toHaveLength(1);
+
+        limitReached.mockRestore();
+        expect((await deleteOne()).status).toBe(200);
+        expect(await keysLeft()).toEqual([]);
+        expect(await listedFeeds()).toEqual([]);
       });
     });
 
@@ -427,6 +483,26 @@ describe("Admin Routes", () => {
         expect(frame).toContain("&lt;p class=&quot;x&quot;&gt;word ");
         expect(frame).toContain('sandbox="allow-popups ');
         expect(frame).not.toMatch(/allow-scripts|allow-same-origin/);
+      });
+
+      it("escapes a stranger's subject in the copy field", async () => {
+        await mockEnv.EMAIL_STORAGE.put(
+          "feed:apple.mountain.42:1",
+          JSON.stringify({
+            subject: `"><img src=x> 'a'`,
+            from: "a",
+            content: "",
+            receivedAt: 1,
+          }),
+        );
+
+        const res = await request("/admin/emails/feed:apple.mountain.42:1", {
+          headers: { Cookie: await loginAndGetCookie() },
+        });
+
+        expect(await res.text()).toContain(
+          'data-copy="&quot;&gt;&lt;img src=x&gt; &#39;a&#39;"',
+        );
       });
 
       it("should return JSON for email deletion when requested", async () => {

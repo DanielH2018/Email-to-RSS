@@ -45,15 +45,6 @@ function shownAddress(
     : "No address yet: make one on the feed's Emails page";
 }
 
-function waitUntilSafe(c: Context, promise: Promise<unknown>) {
-  // Hono throws when ExecutionContext isn't present (ex: Node unit tests).
-  try {
-    c.executionCtx.waitUntil(promise);
-  } catch {
-    // ignore
-  }
-}
-
 function acceptsJson(c: Context): boolean {
   return (c.req.header("Accept") || "").includes("application/json");
 }
@@ -136,6 +127,49 @@ const updateFeedSchema = z.object({
 const authSchema = z.object({
   password: z.string().min(1, "Password is required"),
 });
+
+/** A value that a click copies. Without a label it is the compact table cell. */
+function copyable(label: string | null, value: string) {
+  return html`<div class="copyable${label ? "" : " copyable-inline"}">
+    ${label ? html`<span class="copyable-label">${label}:</span>` : ""}
+    <div class="copyable-content">
+      <span class="copyable-value" data-copy="${value}" title="${value}"
+        >${value}</span
+      >
+      <div class="copy-icon-container">
+        <svg
+          class="copy-icon copy-icon-original"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+          <path
+            d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
+          ></path>
+        </svg>
+        <svg
+          class="copy-icon copy-icon-success"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M20 6L9 17l-5-5"></path>
+        </svg>
+      </div>
+    </div>
+  </div>`;
+}
 
 // Base HTML layout with design system
 const layout = (title: string, content: any) => {
@@ -267,8 +301,6 @@ app.get("/", async (c) => {
   const emailStorage = env.EMAIL_STORAGE;
   const url = new URL(c.req.url);
   const view = url.searchParams.get("view") === "table" ? "table" : "list";
-  const message = url.searchParams.get("message");
-  const count = Number(url.searchParams.get("count") || "0");
 
   // List all feeds
   const feedList = await listAllFeeds(emailStorage);
@@ -370,15 +402,6 @@ app.get("/", async (c) => {
             </form>
           </div>
 
-          ${message === "bulkDeleted"
-            ? html`<div class="card">
-                <p>Deleted ${Number.isFinite(count) ? count : 0} feed(s).</p>
-              </div>`
-            : ""}
-          ${message === "bulkDeleteNoop"
-            ? html`<div class="card"><p>No feeds were selected.</p></div>`
-            : ""}
-
 	          <div class="toolbar">
 	            <div class="toolbar-group">
 	              <h2 style="margin: 0;">Your Feeds</h2>
@@ -398,12 +421,8 @@ app.get("/", async (c) => {
 	                  <div class="card">
 	                    <form
 	                      id="bulk-feed-delete-form"
-	                      action="/admin/feeds/bulk-delete"
-	                      method="post"
 	                      onsubmit="return onBulkFeedDeleteSubmit(event)"
 	                    >
-	                      <input type="hidden" name="view" value="table" />
-
                       <div class="toolbar">
                         <div class="toolbar-group toolbar-group-fill">
                           <input
@@ -543,108 +562,10 @@ app.get("/", async (c) => {
                                   </td>
                                   <td><code>${feed.id}</code></td>
                                   <td>
-                                    <div class="copyable copyable-inline">
-                                      <div class="copyable-content">
-                                        <span
-                                          class="copyable-value"
-                                          data-copy="${emailAddress}"
-                                          title="${emailAddress}"
-                                          >${emailAddress}</span
-                                        >
-                                        <div class="copy-icon-container">
-                                          <svg
-                                            class="copy-icon copy-icon-original"
-                                            width="16"
-                                            height="16"
-                                            viewBox="0 0 24 24"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            stroke-width="2"
-                                            stroke-linecap="round"
-                                            stroke-linejoin="round"
-                                          >
-                                            <rect
-                                              x="9"
-                                              y="9"
-                                              width="13"
-                                              height="13"
-                                              rx="2"
-                                              ry="2"
-                                            ></rect>
-                                            <path
-                                              d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
-                                            ></path>
-                                          </svg>
-                                          <svg
-                                            class="copy-icon copy-icon-success"
-                                            width="16"
-                                            height="16"
-                                            viewBox="0 0 24 24"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            stroke-width="2"
-                                            stroke-linecap="round"
-                                            stroke-linejoin="round"
-                                          >
-                                            <path
-                                              d="M20 6L9 17l-5-5"
-                                            ></path>
-                                          </svg>
-                                        </div>
-                                      </div>
-                                    </div>
+                                    ${copyable(null, emailAddress)}
                                   </td>
                                   <td>
-                                    <div class="copyable copyable-inline">
-                                      <div class="copyable-content">
-                                        <span
-                                          class="copyable-value"
-                                          data-copy="${rssUrl}"
-                                          title="${rssUrl}"
-                                          >${rssUrl}</span
-                                        >
-                                        <div class="copy-icon-container">
-                                          <svg
-                                            class="copy-icon copy-icon-original"
-                                            width="16"
-                                            height="16"
-                                            viewBox="0 0 24 24"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            stroke-width="2"
-                                            stroke-linecap="round"
-                                            stroke-linejoin="round"
-                                          >
-                                            <rect
-                                              x="9"
-                                              y="9"
-                                              width="13"
-                                              height="13"
-                                              rx="2"
-                                              ry="2"
-                                            ></rect>
-                                            <path
-                                              d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
-                                            ></path>
-                                          </svg>
-                                          <svg
-                                            class="copy-icon copy-icon-success"
-                                            width="16"
-                                            height="16"
-                                            viewBox="0 0 24 24"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            stroke-width="2"
-                                            stroke-linecap="round"
-                                            stroke-linejoin="round"
-                                          >
-                                            <path
-                                              d="M20 6L9 17l-5-5"
-                                            ></path>
-                                          </svg>
-                                        </div>
-                                      </div>
-                                    </div>
+                                    ${copyable(null, rssUrl)}
                                   </td>
                                   <td>
                                     <div class="row-actions">
@@ -723,104 +644,8 @@ app.get("/", async (c) => {
                           </div>
 
                           <div style="margin-bottom: var(--spacing-md);">
-                            <div class="copyable">
-                              <span class="copyable-label">Email:</span>
-                              <div class="copyable-content">
-                                <span
-                                  class="copyable-value"
-                                  data-copy="${emailAddress}"
-                                  title="${emailAddress}"
-                                  >${emailAddress}</span
-                                >
-                                <div class="copy-icon-container">
-                                  <svg
-                                    class="copy-icon copy-icon-original"
-                                    width="16"
-                                    height="16"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    stroke-width="2"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                  >
-                                    <rect
-                                      x="9"
-                                      y="9"
-                                      width="13"
-                                      height="13"
-                                      rx="2"
-                                      ry="2"
-                                    ></rect>
-                                    <path
-                                      d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
-                                    ></path>
-                                  </svg>
-                                  <svg
-                                    class="copy-icon copy-icon-success"
-                                    width="16"
-                                    height="16"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    stroke-width="2"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                  >
-                                    <path d="M20 6L9 17l-5-5"></path>
-                                  </svg>
-                                </div>
-                              </div>
-                            </div>
-                            <div class="copyable">
-                              <span class="copyable-label">RSS Feed:</span>
-                              <div class="copyable-content">
-                                <span
-                                  class="copyable-value"
-                                  data-copy="${rssUrl}"
-                                  title="${rssUrl}"
-                                  >${rssUrl}</span
-                                >
-                                <div class="copy-icon-container">
-                                  <svg
-                                    class="copy-icon copy-icon-original"
-                                    width="16"
-                                    height="16"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    stroke-width="2"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                  >
-                                    <rect
-                                      x="9"
-                                      y="9"
-                                      width="13"
-                                      height="13"
-                                      rx="2"
-                                      ry="2"
-                                    ></rect>
-                                    <path
-                                      d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
-                                    ></path>
-                                  </svg>
-                                  <svg
-                                    class="copy-icon copy-icon-success"
-                                    width="16"
-                                    height="16"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    stroke-width="2"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                  >
-                                    <path d="M20 6L9 17l-5-5"></path>
-                                  </svg>
-                                </div>
-                              </div>
-                            </div>
+                            ${copyable("Email", emailAddress)}
+                            ${copyable("RSS Feed", rssUrl)}
                           </div>
 
                           <div class="feed-buttons">
@@ -1298,7 +1123,7 @@ app.get("/", async (c) => {
 	          return confirm(
 	            'Delete ' +
 	              selected +
-	              ' selected feed(s)? This disables the feeds immediately. Stored emails are cleaned up best-effort and may take a while.' +
+	              ' selected feed(s) and all their stored emails?' +
 	              extra,
 	          );
 	        }
@@ -1776,276 +1601,140 @@ async function deleteKeysWithConcurrency(
   return { ok, failed };
 }
 
-async function deleteFeedFast(
+/**
+ * Delete every key that a feed stores, one page of the listing at a time.
+ * Returns false when a delete fails, which is how KV reports a used-up limit.
+ */
+async function purgeFeedKeys(
   emailStorage: KVNamespace,
   feedId: string,
 ): Promise<boolean> {
-  const result = await deleteFeedFastDetailed(emailStorage, feedId);
-  return result.ok;
-}
-
-type DeleteFeedFastResult = {
-  // "ok" means the feed is deactivated (config deleted). Metadata is best-effort.
-  ok: boolean;
-  configDeleted: boolean;
-  metadataDeleted: boolean;
-  errors: string[];
-};
-
-async function deleteFeedFastDetailed(
-  emailStorage: KVNamespace,
-  feedId: string,
-): Promise<DeleteFeedFastResult> {
-  const feedConfigKey = `feed:${feedId}:config`;
-  const feedMetadataKey = `feed:${feedId}:metadata`;
-
-  const errors: string[] = [];
-  let configDeleted = false;
-  let metadataDeleted = false;
-
-  try {
-    await emailStorage.delete(feedConfigKey);
-    configDeleted = true;
-  } catch (error) {
-    errors.push(`config delete failed: ${String(error)}`);
-  }
-
-  // Best-effort: if config is gone the feed is effectively disabled.
-  try {
-    await emailStorage.delete(feedMetadataKey);
-    metadataDeleted = true;
-  } catch (error) {
-    errors.push(`metadata delete failed: ${String(error)}`);
-  }
-
-  return { ok: configDeleted, configDeleted, metadataDeleted, errors };
-}
-
-async function purgeFeedKeysStep(
-  emailStorage: KVNamespace,
-  feedId: string,
-  options: { cursor?: string; limit?: number } = {},
-): Promise<{
-  deletedKeys: string[];
-  failedKeys: string[];
-  cursor: string;
-  listComplete: boolean;
-}> {
   const prefix = `feed:${feedId}:`;
-  const limit = Math.min(
-    1000,
-    Math.max(1, Math.floor(options.limit || 100)),
-  );
-  const cursor = options.cursor || undefined;
-
-  const listed = await emailStorage.list({ prefix, cursor, limit });
-  const keys = (listed.keys || []).map((k) => k.name);
-  const { ok, failed } = await deleteKeysWithConcurrency(emailStorage, keys, 35);
-
-  return {
-    deletedKeys: ok,
-    failedKeys: failed,
-    cursor: listed.cursor || "",
-    listComplete: !!listed.list_complete,
-  };
+  let cursor: string | undefined;
+  do {
+    const page = await emailStorage.list({ prefix, cursor, limit: 100 });
+    const keys = page.keys.map((entry) => entry.name);
+    const { failed } = await deleteKeysWithConcurrency(emailStorage, keys, 35);
+    if (failed.length > 0) return false;
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+  return true;
 }
+
+/**
+ * Delete feeds with all their stored emails. A feed leaves the dashboard only
+ * when nothing of it is left, so deleting it again continues a delete that
+ * stopped part way.
+ */
+async function deleteFeeds(
+  emailStorage: KVNamespace,
+  feedIds: string[],
+): Promise<{ deletedFeedIds: string[]; failedFeedIds: string[] }> {
+  let deletedFeedIds: string[] = [];
+  const failedFeedIds: string[] = [];
+
+  for (const feedId of feedIds) {
+    try {
+      // A feed without a config takes no more mail
+      await emailStorage.delete(`feed:${feedId}:config`);
+      if (await purgeFeedKeys(emailStorage, feedId)) {
+        deletedFeedIds.push(feedId);
+        continue;
+      }
+      console.error(`Could not delete every key of feed ${feedId}`);
+    } catch (error) {
+      console.error("Error deleting feed:", feedId, error);
+    }
+    failedFeedIds.push(feedId);
+  }
+
+  try {
+    await removeFeedsFromList(emailStorage, deletedFeedIds);
+  } catch (error) {
+    console.error("Error removing feeds from the list:", error);
+    failedFeedIds.push(...deletedFeedIds);
+    deletedFeedIds = [];
+  }
+
+  return { deletedFeedIds, failedFeedIds };
+}
+
+const DELETE_INCOMPLETE_ERROR =
+  "Could not delete the whole feed. Delete it again to remove the rest.";
 
 // Delete feed
 app.post("/feeds/:feedId/delete", async (c) => {
   const env = c.env as unknown as Env;
-  const emailStorage = env.EMAIL_STORAGE;
   const feedId = c.req.param("feedId");
   const view = c.req.query("view") === "table" ? "table" : "list";
   const wantsJson = acceptsJson(c);
 
-  try {
-    await deleteFeedFast(emailStorage, feedId);
-    await removeFeedFromList(emailStorage, feedId);
-
-    // Best-effort cleanup in the background so the request stays fast.
-    // Use the UI purge endpoint for full, user-visible progress.
-    waitUntilSafe(c, purgeFeedKeysStep(emailStorage, feedId));
-    if (wantsJson) {
-      return c.json({ ok: true, feedId });
-    }
-    return c.redirect(`/admin?view=${view}`);
-  } catch (error) {
-    console.error("Error deleting feed:", error);
-    if (wantsJson) {
-      return c.json({ ok: false, error: "Error deleting feed. Please try again." }, 400);
-    }
-    return c.text("Error deleting feed. Please try again.", 400);
+  const { failedFeedIds } = await deleteFeeds(env.EMAIL_STORAGE, [feedId]);
+  if (failedFeedIds.length > 0) {
+    return wantsJson
+      ? c.json({ ok: false, error: DELETE_INCOMPLETE_ERROR }, 500)
+      : c.text(DELETE_INCOMPLETE_ERROR, 500);
   }
-});
-
-// Purge all keys for a feed in small steps (used by the admin UI after deleting feeds).
-app.post("/feeds/:feedId/purge", async (c) => {
-  const env = c.env as unknown as Env;
-  const emailStorage = env.EMAIL_STORAGE;
-  const feedId = c.req.param("feedId");
-
-  try {
-    const body = (await c.req.json().catch(() => null)) as {
-      cursor?: unknown;
-      limit?: unknown;
-    } | null;
-
-    const cursor = body?.cursor ? String(body.cursor) : undefined;
-    // Keep purge requests small to avoid Cloudflare per-request limits.
-    const limit = Number.isFinite(Number(body?.limit))
-      ? Number(body?.limit)
-      : 100;
-
-    const step = await purgeFeedKeysStep(emailStorage, feedId, {
-      cursor,
-      limit,
-    });
-
-    return c.json({
-      ok: step.failedKeys.length === 0,
-      deletedCount: step.deletedKeys.length,
-      failedCount: step.failedKeys.length,
-      cursor: step.cursor,
-      listComplete: step.listComplete,
-    });
-  } catch (error) {
-    console.error("Error purging feed keys:", error);
-    return c.json({ ok: false, error: "Error purging feed keys" }, 500);
-  }
+  return wantsJson
+    ? c.json({ ok: true, feedId })
+    : c.redirect(`/admin?view=${view}`);
 });
 
 // Bulk delete feeds selected in the dashboard
 app.post("/feeds/bulk-delete", async (c) => {
   const env = c.env as unknown as Env;
   const emailStorage = env.EMAIL_STORAGE;
-  const contentType = c.req.header("Content-Type") || "";
-  const wantsJson =
-    contentType.includes("application/json") ||
-    acceptsJson(c);
 
   try {
-    if (wantsJson) {
-      const body = (await c.req.json().catch(() => null)) as {
-        feedIds?: unknown;
-      } | null;
+    const body = (await c.req.json().catch(() => null)) as {
+      feedIds?: unknown;
+    } | null;
 
-      const rawIds = Array.isArray(body?.feedIds) ? body?.feedIds : [];
-      const parsedFeedIds = Array.from(
-        new Set(rawIds.map((value) => String(value)).filter(Boolean)),
-      );
-
-      if (parsedFeedIds.length === 0) {
-        return c.json({ ok: false, error: "No feeds were selected." }, 400);
-      }
-
-      // The UI batches requests; cap to avoid accidental huge deletes in one request.
-      if (parsedFeedIds.length > 50) {
-        return c.json(
-          {
-            ok: false,
-            error:
-              "Too many feedIds for a single request. Please delete in smaller batches.",
-          },
-          413,
-        );
-      }
-
-      const okIds: string[] = [];
-      const failures: Array<{ feedId: string; error: string }> = [];
-      const warnings: Array<{ feedId: string; warning: string }> = [];
-
-      // Keep this request intentionally small/cheap (the UI already batches calls).
-      for (const feedId of parsedFeedIds) {
-        try {
-          const result = await deleteFeedFastDetailed(emailStorage, feedId);
-          if (!result.ok) {
-            failures.push({
-              feedId,
-              error:
-                result.errors.join("; ") ||
-                "Failed to delete feed config (feed may still be active).",
-            });
-            continue;
-          }
-
-          if (!result.metadataDeleted) {
-            warnings.push({
-              feedId,
-              warning:
-                "Feed config deleted, but metadata cleanup failed. This is usually safe, but storage cleanup may be incomplete.",
-            });
-          }
-
-          okIds.push(feedId);
-        } catch (error) {
-          console.error("Error bulk deleting feed:", feedId, error);
-          failures.push({ feedId, error: String(error) });
-        }
-      }
-
-      const deletedFeedIds = await removeFeedsFromListBulk(emailStorage, okIds);
-
-      // If config deletion succeeded but list removal didn't, surface it explicitly.
-      const removed = new Set(deletedFeedIds);
-      okIds.forEach((feedId) => {
-        if (!removed.has(feedId)) {
-          failures.push({
-            feedId,
-            error:
-              "Feed config deleted, but failed to remove it from feeds:list. Refresh and try again.",
-          });
-        }
-      });
-
-      const failedFeedIds = Array.from(new Set(failures.map((f) => f.feedId)));
-
-      return c.json({
-        ok: failedFeedIds.length === 0,
-        deletedFeedIds,
-        failedFeedIds,
-        failures,
-        warnings,
-      });
-    }
-
-    const formData = await c.req.formData();
-    const view = formData.get("view")?.toString() === "table" ? "table" : "list";
-    const redirectBase = `/admin?view=${view}`;
-    const rawIds = formData.getAll("feedIds").map((value) => value.toString());
-    const parsedFeedIds = Array.from(new Set(rawIds.filter(Boolean)));
+    const rawIds = Array.isArray(body?.feedIds) ? body?.feedIds : [];
+    const parsedFeedIds = Array.from(
+      new Set(rawIds.map((value) => String(value)).filter(Boolean)),
+    );
 
     if (parsedFeedIds.length === 0) {
-      return c.redirect(`${redirectBase}&message=bulkDeleteNoop`);
+      return c.json({ ok: false, error: "No feeds were selected." }, 400);
     }
 
-    const okIds: string[] = [];
-
-    for (const feedId of parsedFeedIds) {
-      try {
-        const result = await deleteFeedFastDetailed(emailStorage, feedId);
-        if (result.ok) okIds.push(feedId);
-      } catch (error) {
-        console.error("Error bulk deleting feed:", feedId, error);
-      }
+    // The UI batches requests; cap to avoid accidental huge deletes in one request.
+    if (parsedFeedIds.length > 50) {
+      return c.json(
+        {
+          ok: false,
+          error:
+            "Too many feedIds for a single request. Please delete in smaller batches.",
+        },
+        413,
+      );
     }
 
-    const deletedFeedIds = await removeFeedsFromListBulk(emailStorage, okIds);
-
-    return c.redirect(
-      `${redirectBase}&message=bulkDeleted&count=${deletedFeedIds.length}`,
+    const { deletedFeedIds, failedFeedIds } = await deleteFeeds(
+      emailStorage,
+      parsedFeedIds,
     );
+
+    return c.json({
+      ok: failedFeedIds.length === 0,
+      deletedFeedIds,
+      failedFeedIds,
+      failures: failedFeedIds.map((feedId) => ({
+        feedId,
+        error: DELETE_INCOMPLETE_ERROR,
+      })),
+    });
   } catch (error) {
     console.error("Error bulk deleting feeds:", error);
-    return wantsJson
-      ? c.json(
-          {
-            ok: false,
-            error:
-              "Server error while deleting feeds. This can happen if Cloudflare is rate-limiting requests or if the Worker hit a plan quota. Please try again.",
-          },
-          500,
-        )
-      : c.text("Error bulk deleting feeds. Please try again.", 500);
+    return c.json(
+      {
+        ok: false,
+        error:
+          "Server error while deleting feeds. This can happen if Cloudflare is rate-limiting requests or if the Worker hit a plan quota. Please try again.",
+      },
+      500,
+    );
   }
 });
 
@@ -2056,8 +1745,6 @@ app.get("/feeds/:feedId/emails", async (c) => {
   const emailStorage = env.EMAIL_STORAGE;
   const origin = new URL(c.req.url).origin;
   const feedId = c.req.param("feedId");
-  const message = c.req.query("message");
-  const count = Number(c.req.query("count") || "0");
 
   // Get feed configuration and metadata
   const feedConfigKey = `feed:${feedId}:config`;
@@ -2095,102 +1782,8 @@ app.get("/feeds/:feedId/emails", async (c) => {
           <div class="card">
             <h2>Feed Details</h2>
             <div>
-              <div class="copyable">
-                <span class="copyable-label">Email Address:</span>
-                <div class="copyable-content">
-                  <span
-                    class="copyable-value"
-                    data-copy="${feedId}@${env.DOMAIN}"
-                    >${feedId}@${env.DOMAIN}</span
-                  >
-                  <div class="copy-icon-container">
-                    <svg
-                      class="copy-icon copy-icon-original"
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <rect
-                        x="9"
-                        y="9"
-                        width="13"
-                        height="13"
-                        rx="2"
-                        ry="2"
-                      ></rect>
-                      <path
-                        d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
-                      ></path>
-                    </svg>
-                    <svg
-                      class="copy-icon copy-icon-success"
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <path d="M20 6L9 17l-5-5"></path>
-                    </svg>
-                  </div>
-                </div>
-              </div>
-              <div class="copyable">
-                <span class="copyable-label">RSS Feed:</span>
-                <div class="copyable-content">
-                  <span
-                    class="copyable-value"
-                    data-copy="${rssUrl}"
-                    >${rssUrl}</span
-                  >
-                  <div class="copy-icon-container">
-                    <svg
-                      class="copy-icon copy-icon-original"
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <rect
-                        x="9"
-                        y="9"
-                        width="13"
-                        height="13"
-                        rx="2"
-                        ry="2"
-                      ></rect>
-                      <path
-                        d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
-                      ></path>
-                    </svg>
-                    <svg
-                      class="copy-icon copy-icon-success"
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <path d="M20 6L9 17l-5-5"></path>
-                    </svg>
-                  </div>
-                </div>
-              </div>
+              ${copyable("Email Address", `${feedId}@${env.DOMAIN}`)}
+              ${copyable("RSS Feed", rssUrl)}
             </div>
             <form
               action="/admin/feeds/${feedId}/address"
@@ -2211,21 +1804,9 @@ app.get("/feeds/:feedId/emails", async (c) => {
 	            Emails (<span id="email-total-count">${feedMetadata.emails.length}</span>)
 	          </h2>
 
-          ${message === "bulkDeleted"
-            ? html`<div class="card">
-                <p>Deleted ${Number.isFinite(count) ? count : 0} email(s).</p>
-              </div>`
-            : ""}
-          ${message === "bulkDeleteNoop"
-            ? html`<div class="card"><p>No emails were selected.</p></div>`
-            : ""}
           ${feedMetadata.emails.length > 0
             ? html`
-	                <form
-	                  action="/admin/feeds/${feedId}/emails/bulk-delete"
-	                  method="post"
-	                  onsubmit="return onBulkEmailDeleteSubmit(event)"
-	                >
+	                <form onsubmit="return onBulkEmailDeleteSubmit(event)">
                   <div class="toolbar">
                     <div class="toolbar-group toolbar-group-fill">
                       <input
@@ -3010,198 +2591,13 @@ app.get("/emails/:emailKey", async (c) => {
           <div class="card">
             <div class="email-meta">
               <div class="email-metadata-grid">
-                <div class="copyable">
-                  <span class="copyable-label">Subject:</span>
-                  <div class="copyable-content">
-                    <span
-                      class="copyable-value"
-                      data-copy="${emailData.subject}"
-                      >${emailData.subject}</span
-                    >
-                    <div class="copy-icon-container">
-                      <svg
-                        class="copy-icon copy-icon-original"
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <rect
-                          x="9"
-                          y="9"
-                          width="13"
-                          height="13"
-                          rx="2"
-                          ry="2"
-                        ></rect>
-                        <path
-                          d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
-                        ></path>
-                      </svg>
-                      <svg
-                        class="copy-icon copy-icon-success"
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <path d="M20 6L9 17l-5-5"></path>
-                      </svg>
-                    </div>
-                  </div>
-                </div>
-                <div class="copyable">
-                  <span class="copyable-label">Received:</span>
-                  <div class="copyable-content">
-                    <span
-                      class="copyable-value"
-                      data-copy="${new Date(
-                        emailData.receivedAt,
-                      ).toLocaleString()}"
-                      >${new Date(emailData.receivedAt).toLocaleString()}</span
-                    >
-                    <div class="copy-icon-container">
-                      <svg
-                        class="copy-icon copy-icon-original"
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <rect
-                          x="9"
-                          y="9"
-                          width="13"
-                          height="13"
-                          rx="2"
-                          ry="2"
-                        ></rect>
-                        <path
-                          d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
-                        ></path>
-                      </svg>
-                      <svg
-                        class="copy-icon copy-icon-success"
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <path d="M20 6L9 17l-5-5"></path>
-                      </svg>
-                    </div>
-                  </div>
-                </div>
-                <div class="copyable">
-                  <span class="copyable-label">From:</span>
-                  <div class="copyable-content">
-                    <span class="copyable-value" data-copy="${emailData.from}"
-                      >${emailData.from}</span
-                    >
-                    <div class="copy-icon-container">
-                      <svg
-                        class="copy-icon copy-icon-original"
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <rect
-                          x="9"
-                          y="9"
-                          width="13"
-                          height="13"
-                          rx="2"
-                          ry="2"
-                        ></rect>
-                        <path
-                          d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
-                        ></path>
-                      </svg>
-                      <svg
-                        class="copy-icon copy-icon-success"
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <path d="M20 6L9 17l-5-5"></path>
-                      </svg>
-                    </div>
-                  </div>
-                </div>
-                <div class="copyable">
-                  <span class="copyable-label">To:</span>
-                  <div class="copyable-content">
-                    <span
-                      class="copyable-value"
-                      data-copy="${feedId}@${env.DOMAIN}"
-                      >${feedId}@${env.DOMAIN}</span
-                    >
-                    <div class="copy-icon-container">
-                      <svg
-                        class="copy-icon copy-icon-original"
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <rect
-                          x="9"
-                          y="9"
-                          width="13"
-                          height="13"
-                          rx="2"
-                          ry="2"
-                        ></rect>
-                        <path
-                          d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
-                        ></path>
-                      </svg>
-                      <svg
-                        class="copy-icon copy-icon-success"
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <path d="M20 6L9 17l-5-5"></path>
-                      </svg>
-                    </div>
-                  </div>
-                </div>
+                ${copyable("Subject", emailData.subject)}
+                ${copyable(
+                  "Received",
+                  new Date(emailData.receivedAt).toLocaleString(),
+                )}
+                ${copyable("From", emailData.from)}
+                ${copyable("To", `${feedId}@${env.DOMAIN}`)}
               </div>
             </div>
 
@@ -3234,46 +2630,6 @@ ${emailData.content.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</pre
             </div>
           </div>
         </div>
-
-        <script>
-          ${raw(`
-        function showRendered() {
-          document.getElementById('rendered-view').style.display = 'block';
-          document.getElementById('raw-view').style.display = 'none';
-          document.getElementById('rendered-button').classList.add('active');
-          document.getElementById('raw-button').classList.remove('active');
-        }
-        
-        function showRaw() {
-          document.getElementById('rendered-view').style.display = 'none';
-          document.getElementById('raw-view').style.display = 'block';
-          document.getElementById('rendered-button').classList.remove('active');
-          document.getElementById('raw-button').classList.add('active');
-        }
-        
-        // Adjust iframe height based on content
-        window.addEventListener('load', function() {
-          const iframe = document.querySelector('.email-iframe');
-          if (iframe) {
-            // Start with a reasonable default height
-            iframe.style.height = '500px';
-            
-            try {
-              // Try to adjust height based on content if possible
-              iframe.onload = function() {
-                const iframeDoc = iframe.contentDocument || iframe.contentWindow.document;
-                if (iframeDoc) {
-                  const newHeight = Math.min(800, Math.max(500, iframeDoc.body.scrollHeight));
-                  iframe.style.height = newHeight + 'px';
-                }
-              };
-            } catch (e) {
-              console.error('Error adjusting iframe height:', e);
-            }
-          }
-        });
-      `)};
-        </script>
       `,
     ),
   );
@@ -3336,10 +2692,6 @@ app.post("/feeds/:feedId/emails/bulk-delete", async (c) => {
   const env = c.env as unknown as Env;
   const emailStorage = env.EMAIL_STORAGE;
   const feedId = c.req.param("feedId");
-  const contentType = c.req.header("Content-Type") || "";
-  const wantsJson =
-    contentType.includes("application/json") ||
-    acceptsJson(c);
 
   try {
     const feedMetadataKey = `feed:${feedId}:metadata`;
@@ -3347,72 +2699,39 @@ app.post("/feeds/:feedId/emails/bulk-delete", async (c) => {
       type: "json",
     })) as FeedMetadata | null;
     if (!feedMetadata) {
-      return wantsJson
-        ? c.json({ ok: false, error: "Feed not found" }, 404)
-        : c.text("Feed not found", 404);
+      return c.json({ ok: false, error: "Feed not found" }, 404);
     }
 
     const allowedKeys = new Set(feedMetadata.emails.map((email) => email.key));
 
-    if (wantsJson) {
-      const body = (await c.req.json().catch(() => null)) as {
-        emailKeys?: unknown;
-      } | null;
+    const body = (await c.req.json().catch(() => null)) as {
+      emailKeys?: unknown;
+    } | null;
 
-      const rawEmailKeys = Array.isArray(body?.emailKeys) ? body?.emailKeys : [];
-      const emailKeys = Array.from(
-        new Set(rawEmailKeys.map((value) => String(value)).filter(Boolean)),
-      );
-
-      if (emailKeys.length === 0) {
-        return c.json({ ok: false, error: "No emails were selected." }, 400);
-      }
-
-      // The UI batches requests; cap to avoid accidental huge deletes in one request.
-      if (emailKeys.length > 250) {
-        return c.json(
-          {
-            ok: false,
-            error:
-              "Too many emailKeys for a single request. Please delete in smaller batches.",
-          },
-          413,
-        );
-      }
-
-      const candidates = emailKeys.filter((key) => allowedKeys.has(key));
-      const { ok: deletedOk, failed: failedEmailKeys } =
-        await deleteKeysWithConcurrency(emailStorage, candidates, 35);
-
-      const deletedSet = new Set(deletedOk);
-      feedMetadata.emails = feedMetadata.emails.filter(
-        (email) => !deletedSet.has(email.key),
-      );
-      await emailStorage.put(feedMetadataKey, JSON.stringify(feedMetadata));
-
-      return c.json({
-        ok: failedEmailKeys.length === 0,
-        deletedEmailKeys: deletedOk,
-        failedEmailKeys,
-      });
-    }
-
-    const formData = await c.req.formData();
-    const rawEmailKeys = formData
-      .getAll("emailKeys")
-      .map((value) => value.toString());
-    const emailKeys = Array.from(new Set(rawEmailKeys.filter(Boolean)));
+    const rawEmailKeys = Array.isArray(body?.emailKeys) ? body?.emailKeys : [];
+    const emailKeys = Array.from(
+      new Set(rawEmailKeys.map((value) => String(value)).filter(Boolean)),
+    );
 
     if (emailKeys.length === 0) {
-      return c.redirect(`/admin/feeds/${feedId}/emails?message=bulkDeleteNoop`);
+      return c.json({ ok: false, error: "No emails were selected." }, 400);
+    }
+
+    // The UI batches requests; cap to avoid accidental huge deletes in one request.
+    if (emailKeys.length > 250) {
+      return c.json(
+        {
+          ok: false,
+          error:
+            "Too many emailKeys for a single request. Please delete in smaller batches.",
+        },
+        413,
+      );
     }
 
     const candidates = emailKeys.filter((key) => allowedKeys.has(key));
-    const { ok: deletedOk } = await deleteKeysWithConcurrency(
-      emailStorage,
-      candidates,
-      35,
-    );
+    const { ok: deletedOk, failed: failedEmailKeys } =
+      await deleteKeysWithConcurrency(emailStorage, candidates, 35);
 
     const deletedSet = new Set(deletedOk);
     feedMetadata.emails = feedMetadata.emails.filter(
@@ -3420,21 +2739,21 @@ app.post("/feeds/:feedId/emails/bulk-delete", async (c) => {
     );
     await emailStorage.put(feedMetadataKey, JSON.stringify(feedMetadata));
 
-    return c.redirect(
-      `/admin/feeds/${feedId}/emails?message=bulkDeleted&count=${deletedOk.length}`,
-    );
+    return c.json({
+      ok: failedEmailKeys.length === 0,
+      deletedEmailKeys: deletedOk,
+      failedEmailKeys,
+    });
   } catch (error) {
     console.error("Error bulk deleting emails:", error);
-    return wantsJson
-      ? c.json(
-          {
-            ok: false,
-            error:
-              "Server error while deleting emails. This can happen if Cloudflare is rate-limiting requests or if the Worker hit a plan quota. Please try again.",
-          },
-          500,
-        )
-      : c.text("Error bulk deleting emails. Please try again.", 500);
+    return c.json(
+      {
+        ok: false,
+        error:
+          "Server error while deleting emails. This can happen if Cloudflare is rate-limiting requests or if the Worker hit a plan quota. Please try again.",
+      },
+      500,
+    );
   }
 });
 
@@ -3508,113 +2827,27 @@ async function updateFeedInList(
   }
 }
 
-async function removeFeedsFromListBulk(
+async function removeFeedsFromList(
   emailStorage: KVNamespace,
   feedIds: string[],
-): Promise<string[]> {
-  try {
-    const feedListKey = "feeds:list";
-    const feedList = ((await emailStorage.get(feedListKey, {
-      type: "json",
-    })) as FeedList | null) || { feeds: [] };
+): Promise<void> {
+  if (feedIds.length === 0) return;
 
-    const toRemove = new Set(feedIds.filter(Boolean));
-    if (toRemove.size === 0) {
-      return [];
-    }
+  const feedListKey = "feeds:list";
+  const feedList = (await emailStorage.get(feedListKey, {
+    type: "json",
+  })) as FeedList | null;
+  if (!feedList) return;
 
-    const removed: string[] = [];
-    const nextFeeds: FeedListItem[] = [];
-
-    for (const feed of feedList.feeds) {
-      if (toRemove.has(feed.id)) {
-        removed.push(feed.id);
-        continue;
-      }
-      nextFeeds.push(feed);
-    }
-
-    if (removed.length === 0) {
-      return [];
-    }
-
-    feedList.feeds = nextFeeds;
-
-    // Store updated list
-    await emailStorage.put(feedListKey, JSON.stringify(feedList));
-    return removed;
-  } catch (error) {
-    console.error("Error removing feed from list:", error);
-    return [];
-  }
+  const toRemove = new Set(feedIds);
+  await emailStorage.put(
+    feedListKey,
+    JSON.stringify({
+      ...feedList,
+      feeds: feedList.feeds.filter((feed) => !toRemove.has(feed.id)),
+    }),
+  );
 }
-
-// Helper function to remove a feed from the list of all feeds
-async function removeFeedFromList(
-  emailStorage: KVNamespace,
-  feedId: string,
-): Promise<boolean> {
-  const removed = await removeFeedsFromListBulk(emailStorage, [feedId]);
-  return removed.includes(feedId);
-}
-
-// Update feed via API (for in-place editing)
-app.post("/api/feeds/:feedId/update", async (c) => {
-  // Type assertion for environment variables
-  const env = c.env as unknown as Env;
-  const emailStorage = env.EMAIL_STORAGE;
-  const feedId = c.req.param("feedId");
-
-  try {
-    // Parse JSON data from request
-    const { title, description } = (await c.req.json()) as {
-      title?: unknown;
-      description?: unknown;
-    };
-
-    // Validate inputs
-    const parsedData = updateFeedSchema.parse({
-      title,
-      description,
-      language: "en", // We're defaulting to English
-    });
-
-    // Get existing feed config
-    const feedConfigKey = `feed:${feedId}:config`;
-    const existingConfig = (await emailStorage.get(feedConfigKey, {
-      type: "json",
-    })) as FeedConfig | null;
-
-    if (!existingConfig) {
-      return c.json({ error: "Feed not found" }, 404);
-    }
-
-    // Update feed configuration
-    await emailStorage.put(
-      feedConfigKey,
-      JSON.stringify({
-        ...existingConfig,
-        title: parsedData.title,
-        description: parsedData.description,
-        updated_at: Date.now(),
-      }),
-    );
-
-    // Update feed in the list of all feeds
-    await updateFeedInList(
-      emailStorage,
-      feedId,
-      parsedData.title,
-      parsedData.description,
-    );
-
-    // Return success response
-    return c.json({ success: true });
-  } catch (error) {
-    console.error("Error updating feed via API:", error);
-    return c.json({ error: "Error updating feed" }, 400);
-  }
-});
 
 // Export the Hono app
 export const handle = app;

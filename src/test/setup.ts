@@ -67,15 +67,19 @@ class MockKV {
   }
 
   async list(options?: { prefix?: string; cursor?: string; limit?: number }) {
-    const keys = Array.from(this.store.keys())
+    // As in KV, the cursor marks a key, so deletes between pages skip nothing
+    const after = options?.cursor || "";
+    const matching = Array.from(this.store.keys())
       .filter((key) => !options?.prefix || key.startsWith(options.prefix))
-      .slice(0, options?.limit || undefined)
-      .map((name) => ({ name }));
+      .filter((key) => key > after)
+      .sort();
+    const page = matching.slice(0, options?.limit || 1000);
+    const complete = page.length === matching.length;
 
     return {
-      keys,
-      list_complete: true,
-      cursor: "",
+      keys: page.map((name) => ({ name })),
+      list_complete: complete,
+      cursor: complete ? "" : page[page.length - 1],
     };
   }
 }

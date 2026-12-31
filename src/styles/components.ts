@@ -1,5 +1,5 @@
 // Component styles for the application
-// Contains styles for buttons, cards, forms, modals, etc.
+// Contains styles for buttons, cards, forms, tables, etc.
 
 export const componentStyles = `
   /* Card - Glass Effect */
@@ -36,65 +36,6 @@ export const componentStyles = `
     color: var(--color-text-secondary);
     margin-top: 0;
     margin-bottom: var(--spacing-sm);
-  }
-  
-  .feed-description.empty {
-    color: var(--color-text-tertiary);
-    font-style: italic;
-  }
-  
-  /* In-place editing styles */
-  input.feed-title-edit,
-  .feed-title-edit {
-    width: 100%;
-    font-size: var(--font-size-xl) !important;
-    font-weight: var(--font-weight-bold);
-    margin-bottom: var(--spacing-xs);
-    padding: 4px 6px !important;
-    background-color: transparent !important;
-    border: 1px solid var(--color-border);
-    color: var(--color-text-primary);
-    border-radius: var(--radius-sm);
-  }
-  
-  textarea.feed-description-edit,
-  .feed-description-edit {
-    width: 100%;
-    font-size: var(--font-size-md) !important;
-    margin-bottom: var(--spacing-sm);
-    padding: 4px 6px !important;
-    min-height: 60px;
-    background-color: transparent !important;
-    border: 1px solid var(--color-border);
-    color: var(--color-text-secondary);
-    font-family: var(--font-family);
-    border-radius: var(--radius-sm);
-  }
-  
-  .hidden {
-    display: none !important;
-  }
-  
-  /* Success button styles */
-  .button-success {
-    background-color: var(--color-primary);
-    color: var(--color-text-on-primary);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    transition: all 0.5s ease;
-  }
-  
-  .button-success:hover, .button-success:focus {
-    background-color: rgba(10, 132, 255, 0.9);
-  }
-  
-  .button-success.saved {
-    background-color: var(--color-success);
-    transition: all 0.5s ease;
-  }
-  
-  /* Force saved button to stay green on hover */
-  .button-success.saved:hover {
-    background-color: var(--color-success);
   }
   
   /* Button container with space-between layout */
@@ -331,107 +272,6 @@ export const componentStyles = `
     box-shadow: 0 0 0 2px rgba(10, 132, 255, 0.2);
   }
   
-  /* Modal */
-  .modal-bg {
-    display: none;
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.3);
-    backdrop-filter: blur(var(--blur-lg));
-    -webkit-backdrop-filter: blur(var(--blur-lg));
-    justify-content: center;
-    align-items: center;
-    z-index: 1000;
-    opacity: 0;
-    transition: opacity var(--transition-normal);
-  }
-  
-  .modal-bg.visible {
-    display: flex;
-    opacity: 1;
-  }
-  
-  .modal {
-    background-color: var(--color-card);
-    padding: var(--spacing-xl);
-    border-radius: var(--radius-lg);
-    max-width: 90%;
-    width: 500px;
-    box-shadow: var(--shadow-xl);
-    transform: scale(0.98);
-    opacity: 0;
-    transition: all var(--transition-normal);
-    border: 1px solid var(--color-border);
-    backdrop-filter: blur(var(--blur-md));
-    -webkit-backdrop-filter: blur(var(--blur-md));
-  }
-  
-  .modal-bg.visible .modal {
-    transform: scale(1);
-    opacity: 1;
-  }
-  
-  .modal-header {
-    margin-bottom: var(--spacing-lg);
-  }
-  
-  .modal-buttons {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--spacing-md);
-    margin-top: var(--spacing-xl);
-  }
-  
-  /* Toggle/Switch */
-  .toggle-switch {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: var(--spacing-md);
-  }
-  
-  .toggle-switch input[type="checkbox"] {
-    height: 0;
-    width: 0;
-    visibility: hidden;
-    position: absolute;
-  }
-  
-  .toggle-switch label {
-    cursor: pointer;
-    width: 50px;
-    height: 28px;
-    background: var(--color-text-tertiary);
-    display: block;
-    border-radius: 100px;
-    position: relative;
-    transition: background-color var(--transition-fast);
-  }
-  
-  .toggle-switch label:after {
-    content: "";
-    position: absolute;
-    top: 2px;
-    left: 2px;
-    width: 24px;
-    height: 24px;
-    background: var(--color-text-on-primary);
-    border-radius: 90px;
-    transition: transform var(--transition-fast);
-    box-shadow: var(--shadow-sm);
-  }
-  
-  .toggle-switch input:checked + label {
-    background: var(--color-primary);
-  }
-  
-  .toggle-switch input:checked + label:after {
-    transform: translateX(22px);
-  }
-  
   /* Email Content Iframe */
   .email-iframe-container {
     width: 100%;
@@ -491,13 +331,6 @@ export const componentStyles = `
     margin-bottom: var(--spacing-md);
     padding-bottom: var(--spacing-md);
     border-bottom: 1px solid var(--color-border);
-  }
-  
-  .email-meta h2 {
-    margin-top: 0;
-    margin-bottom: var(--spacing-md);
-    font-size: var(--font-size-xl);
-    color: var(--color-text-primary);
   }
   
   .email-metadata-grid {
@@ -594,12 +427,6 @@ export const componentStyles = `
 
   input.search::placeholder {
     color: var(--color-text-tertiary);
-  }
-
-  .actions-row {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: var(--spacing-md);
   }
 
   .pill {
@@ -1007,9 +834,8 @@ export const componentStyles = `
     border-color: rgba(255, 69, 58, 0.35);
   }
   
-  /* Feed and Email Lists */
-  .feed-list,
-  .email-list {
+  /* Feed List */
+  .feed-list {
     list-style: none;
     padding: 0;
     margin: 0;
