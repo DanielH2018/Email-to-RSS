@@ -40,25 +40,4 @@ export const clipboardScripts = `
       copyToClipboard(textToCopy, contentElement);
     });
   }
-  
-  // Confirmation dialogs for deletion
-  function confirmDelete(feedId) {
-    if (confirm('Are you sure you want to delete this feed? This action cannot be undone.')) {
-      const form = document.createElement('form');
-      form.method = 'POST';
-      form.action = '/admin/feeds/' + feedId + '/delete';
-      document.body.appendChild(form);
-      form.submit();
-    }
-  }
-  
-  function confirmDeleteEmail(emailKey, feedId) {
-    if (confirm('Are you sure you want to delete this email? This action cannot be undone.')) {
-      const form = document.createElement('form');
-      form.method = 'POST';
-      form.action = '/admin/emails/' + emailKey + '/delete?feedId=' + feedId;
-      document.body.appendChild(form);
-      form.submit();
-    }
-  }
 `; 

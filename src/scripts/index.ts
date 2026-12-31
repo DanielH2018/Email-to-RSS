@@ -1,9 +1,8 @@
 // Main scripts exports file
 // Combines and re-exports all JavaScript functionality
 
-import { modalScripts, emailViewScripts, initScripts } from "./interactions";
+import { emailViewScripts, initScripts } from "./interactions";
 import { clipboardScripts } from "./clipboard";
-import { authHelpers } from "./auth";
 import { toastScripts } from "./toast";
 import { httpErrorScripts } from "./httpErrors";
 
@@ -11,19 +10,7 @@ import { httpErrorScripts } from "./httpErrors";
 export const interactiveScripts = `
   ${toastScripts}
   ${httpErrorScripts}
-  ${modalScripts}
   ${emailViewScripts}
   ${clipboardScripts}
   ${initScripts}
 `;
-
-// Re-export for modular usage if needed
-export {
-  modalScripts,
-  emailViewScripts,
-  initScripts,
-  clipboardScripts,
-  authHelpers,
-  toastScripts,
-  httpErrorScripts,
-};

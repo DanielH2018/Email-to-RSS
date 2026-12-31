@@ -267,8 +267,6 @@ app.get("/", async (c) => {
   const emailStorage = env.EMAIL_STORAGE;
   const url = new URL(c.req.url);
   const view = url.searchParams.get("view") === "table" ? "table" : "list";
-  const message = url.searchParams.get("message");
-  const count = Number(url.searchParams.get("count") || "0");
 
   // List all feeds
   const feedList = await listAllFeeds(emailStorage);
@@ -370,15 +368,6 @@ app.get("/", async (c) => {
             </form>
           </div>
 
-          ${message === "bulkDeleted"
-            ? html`<div class="card">
-                <p>Deleted ${Number.isFinite(count) ? count : 0} feed(s).</p>
-              </div>`
-            : ""}
-          ${message === "bulkDeleteNoop"
-            ? html`<div class="card"><p>No feeds were selected.</p></div>`
-            : ""}
-
 	          <div class="toolbar">
 	            <div class="toolbar-group">
 	              <h2 style="margin: 0;">Your Feeds</h2>
@@ -398,12 +387,8 @@ app.get("/", async (c) => {
 	                  <div class="card">
 	                    <form
 	                      id="bulk-feed-delete-form"
-	                      action="/admin/feeds/bulk-delete"
-	                      method="post"
 	                      onsubmit="return onBulkFeedDeleteSubmit(event)"
 	                    >
-	                      <input type="hidden" name="view" value="table" />
-
                       <div class="toolbar">
                         <div class="toolbar-group toolbar-group-fill">
                           <input
@@ -1918,134 +1903,99 @@ app.post("/feeds/:feedId/purge", async (c) => {
 app.post("/feeds/bulk-delete", async (c) => {
   const env = c.env as unknown as Env;
   const emailStorage = env.EMAIL_STORAGE;
-  const contentType = c.req.header("Content-Type") || "";
-  const wantsJson =
-    contentType.includes("application/json") ||
-    acceptsJson(c);
 
   try {
-    if (wantsJson) {
-      const body = (await c.req.json().catch(() => null)) as {
-        feedIds?: unknown;
-      } | null;
+    const body = (await c.req.json().catch(() => null)) as {
+      feedIds?: unknown;
+    } | null;
 
-      const rawIds = Array.isArray(body?.feedIds) ? body?.feedIds : [];
-      const parsedFeedIds = Array.from(
-        new Set(rawIds.map((value) => String(value)).filter(Boolean)),
-      );
-
-      if (parsedFeedIds.length === 0) {
-        return c.json({ ok: false, error: "No feeds were selected." }, 400);
-      }
-
-      // The UI batches requests; cap to avoid accidental huge deletes in one request.
-      if (parsedFeedIds.length > 50) {
-        return c.json(
-          {
-            ok: false,
-            error:
-              "Too many feedIds for a single request. Please delete in smaller batches.",
-          },
-          413,
-        );
-      }
-
-      const okIds: string[] = [];
-      const failures: Array<{ feedId: string; error: string }> = [];
-      const warnings: Array<{ feedId: string; warning: string }> = [];
-
-      // Keep this request intentionally small/cheap (the UI already batches calls).
-      for (const feedId of parsedFeedIds) {
-        try {
-          const result = await deleteFeedFastDetailed(emailStorage, feedId);
-          if (!result.ok) {
-            failures.push({
-              feedId,
-              error:
-                result.errors.join("; ") ||
-                "Failed to delete feed config (feed may still be active).",
-            });
-            continue;
-          }
-
-          if (!result.metadataDeleted) {
-            warnings.push({
-              feedId,
-              warning:
-                "Feed config deleted, but metadata cleanup failed. This is usually safe, but storage cleanup may be incomplete.",
-            });
-          }
-
-          okIds.push(feedId);
-        } catch (error) {
-          console.error("Error bulk deleting feed:", feedId, error);
-          failures.push({ feedId, error: String(error) });
-        }
-      }
-
-      const deletedFeedIds = await removeFeedsFromListBulk(emailStorage, okIds);
-
-      // If config deletion succeeded but list removal didn't, surface it explicitly.
-      const removed = new Set(deletedFeedIds);
-      okIds.forEach((feedId) => {
-        if (!removed.has(feedId)) {
-          failures.push({
-            feedId,
-            error:
-              "Feed config deleted, but failed to remove it from feeds:list. Refresh and try again.",
-          });
-        }
-      });
-
-      const failedFeedIds = Array.from(new Set(failures.map((f) => f.feedId)));
-
-      return c.json({
-        ok: failedFeedIds.length === 0,
-        deletedFeedIds,
-        failedFeedIds,
-        failures,
-        warnings,
-      });
-    }
-
-    const formData = await c.req.formData();
-    const view = formData.get("view")?.toString() === "table" ? "table" : "list";
-    const redirectBase = `/admin?view=${view}`;
-    const rawIds = formData.getAll("feedIds").map((value) => value.toString());
-    const parsedFeedIds = Array.from(new Set(rawIds.filter(Boolean)));
+    const rawIds = Array.isArray(body?.feedIds) ? body?.feedIds : [];
+    const parsedFeedIds = Array.from(
+      new Set(rawIds.map((value) => String(value)).filter(Boolean)),
+    );
 
     if (parsedFeedIds.length === 0) {
-      return c.redirect(`${redirectBase}&message=bulkDeleteNoop`);
+      return c.json({ ok: false, error: "No feeds were selected." }, 400);
+    }
+
+    // The UI batches requests; cap to avoid accidental huge deletes in one request.
+    if (parsedFeedIds.length > 50) {
+      return c.json(
+        {
+          ok: false,
+          error:
+            "Too many feedIds for a single request. Please delete in smaller batches.",
+        },
+        413,
+      );
     }
 
     const okIds: string[] = [];
+    const failures: Array<{ feedId: string; error: string }> = [];
+    const warnings: Array<{ feedId: string; warning: string }> = [];
 
+    // Keep this request intentionally small/cheap (the UI already batches calls).
     for (const feedId of parsedFeedIds) {
       try {
         const result = await deleteFeedFastDetailed(emailStorage, feedId);
-        if (result.ok) okIds.push(feedId);
+        if (!result.ok) {
+          failures.push({
+            feedId,
+            error:
+              result.errors.join("; ") ||
+              "Failed to delete feed config (feed may still be active).",
+          });
+          continue;
+        }
+
+        if (!result.metadataDeleted) {
+          warnings.push({
+            feedId,
+            warning:
+              "Feed config deleted, but metadata cleanup failed. This is usually safe, but storage cleanup may be incomplete.",
+          });
+        }
+
+        okIds.push(feedId);
       } catch (error) {
         console.error("Error bulk deleting feed:", feedId, error);
+        failures.push({ feedId, error: String(error) });
       }
     }
 
     const deletedFeedIds = await removeFeedsFromListBulk(emailStorage, okIds);
 
-    return c.redirect(
-      `${redirectBase}&message=bulkDeleted&count=${deletedFeedIds.length}`,
-    );
+    // If config deletion succeeded but list removal didn't, surface it explicitly.
+    const removed = new Set(deletedFeedIds);
+    okIds.forEach((feedId) => {
+      if (!removed.has(feedId)) {
+        failures.push({
+          feedId,
+          error:
+            "Feed config deleted, but failed to remove it from feeds:list. Refresh and try again.",
+        });
+      }
+    });
+
+    const failedFeedIds = Array.from(new Set(failures.map((f) => f.feedId)));
+
+    return c.json({
+      ok: failedFeedIds.length === 0,
+      deletedFeedIds,
+      failedFeedIds,
+      failures,
+      warnings,
+    });
   } catch (error) {
     console.error("Error bulk deleting feeds:", error);
-    return wantsJson
-      ? c.json(
-          {
-            ok: false,
-            error:
-              "Server error while deleting feeds. This can happen if Cloudflare is rate-limiting requests or if the Worker hit a plan quota. Please try again.",
-          },
-          500,
-        )
-      : c.text("Error bulk deleting feeds. Please try again.", 500);
+    return c.json(
+      {
+        ok: false,
+        error:
+          "Server error while deleting feeds. This can happen if Cloudflare is rate-limiting requests or if the Worker hit a plan quota. Please try again.",
+      },
+      500,
+    );
   }
 });
 
@@ -2056,8 +2006,6 @@ app.get("/feeds/:feedId/emails", async (c) => {
   const emailStorage = env.EMAIL_STORAGE;
   const origin = new URL(c.req.url).origin;
   const feedId = c.req.param("feedId");
-  const message = c.req.query("message");
-  const count = Number(c.req.query("count") || "0");
 
   // Get feed configuration and metadata
   const feedConfigKey = `feed:${feedId}:config`;
@@ -2211,21 +2159,9 @@ app.get("/feeds/:feedId/emails", async (c) => {
 	            Emails (<span id="email-total-count">${feedMetadata.emails.length}</span>)
 	          </h2>
 
-          ${message === "bulkDeleted"
-            ? html`<div class="card">
-                <p>Deleted ${Number.isFinite(count) ? count : 0} email(s).</p>
-              </div>`
-            : ""}
-          ${message === "bulkDeleteNoop"
-            ? html`<div class="card"><p>No emails were selected.</p></div>`
-            : ""}
           ${feedMetadata.emails.length > 0
             ? html`
-	                <form
-	                  action="/admin/feeds/${feedId}/emails/bulk-delete"
-	                  method="post"
-	                  onsubmit="return onBulkEmailDeleteSubmit(event)"
-	                >
+	                <form onsubmit="return onBulkEmailDeleteSubmit(event)">
                   <div class="toolbar">
                     <div class="toolbar-group toolbar-group-fill">
                       <input
@@ -3234,46 +3170,6 @@ ${emailData.content.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</pre
             </div>
           </div>
         </div>
-
-        <script>
-          ${raw(`
-        function showRendered() {
-          document.getElementById('rendered-view').style.display = 'block';
-          document.getElementById('raw-view').style.display = 'none';
-          document.getElementById('rendered-button').classList.add('active');
-          document.getElementById('raw-button').classList.remove('active');
-        }
-        
-        function showRaw() {
-          document.getElementById('rendered-view').style.display = 'none';
-          document.getElementById('raw-view').style.display = 'block';
-          document.getElementById('rendered-button').classList.remove('active');
-          document.getElementById('raw-button').classList.add('active');
-        }
-        
-        // Adjust iframe height based on content
-        window.addEventListener('load', function() {
-          const iframe = document.querySelector('.email-iframe');
-          if (iframe) {
-            // Start with a reasonable default height
-            iframe.style.height = '500px';
-            
-            try {
-              // Try to adjust height based on content if possible
-              iframe.onload = function() {
-                const iframeDoc = iframe.contentDocument || iframe.contentWindow.document;
-                if (iframeDoc) {
-                  const newHeight = Math.min(800, Math.max(500, iframeDoc.body.scrollHeight));
-                  iframe.style.height = newHeight + 'px';
-                }
-              };
-            } catch (e) {
-              console.error('Error adjusting iframe height:', e);
-            }
-          }
-        });
-      `)};
-        </script>
       `,
     ),
   );
@@ -3336,10 +3232,6 @@ app.post("/feeds/:feedId/emails/bulk-delete", async (c) => {
   const env = c.env as unknown as Env;
   const emailStorage = env.EMAIL_STORAGE;
   const feedId = c.req.param("feedId");
-  const contentType = c.req.header("Content-Type") || "";
-  const wantsJson =
-    contentType.includes("application/json") ||
-    acceptsJson(c);
 
   try {
     const feedMetadataKey = `feed:${feedId}:metadata`;
@@ -3347,72 +3239,39 @@ app.post("/feeds/:feedId/emails/bulk-delete", async (c) => {
       type: "json",
     })) as FeedMetadata | null;
     if (!feedMetadata) {
-      return wantsJson
-        ? c.json({ ok: false, error: "Feed not found" }, 404)
-        : c.text("Feed not found", 404);
+      return c.json({ ok: false, error: "Feed not found" }, 404);
     }
 
     const allowedKeys = new Set(feedMetadata.emails.map((email) => email.key));
 
-    if (wantsJson) {
-      const body = (await c.req.json().catch(() => null)) as {
-        emailKeys?: unknown;
-      } | null;
+    const body = (await c.req.json().catch(() => null)) as {
+      emailKeys?: unknown;
+    } | null;
 
-      const rawEmailKeys = Array.isArray(body?.emailKeys) ? body?.emailKeys : [];
-      const emailKeys = Array.from(
-        new Set(rawEmailKeys.map((value) => String(value)).filter(Boolean)),
-      );
-
-      if (emailKeys.length === 0) {
-        return c.json({ ok: false, error: "No emails were selected." }, 400);
-      }
-
-      // The UI batches requests; cap to avoid accidental huge deletes in one request.
-      if (emailKeys.length > 250) {
-        return c.json(
-          {
-            ok: false,
-            error:
-              "Too many emailKeys for a single request. Please delete in smaller batches.",
-          },
-          413,
-        );
-      }
-
-      const candidates = emailKeys.filter((key) => allowedKeys.has(key));
-      const { ok: deletedOk, failed: failedEmailKeys } =
-        await deleteKeysWithConcurrency(emailStorage, candidates, 35);
-
-      const deletedSet = new Set(deletedOk);
-      feedMetadata.emails = feedMetadata.emails.filter(
-        (email) => !deletedSet.has(email.key),
-      );
-      await emailStorage.put(feedMetadataKey, JSON.stringify(feedMetadata));
-
-      return c.json({
-        ok: failedEmailKeys.length === 0,
-        deletedEmailKeys: deletedOk,
-        failedEmailKeys,
-      });
-    }
-
-    const formData = await c.req.formData();
-    const rawEmailKeys = formData
-      .getAll("emailKeys")
-      .map((value) => value.toString());
-    const emailKeys = Array.from(new Set(rawEmailKeys.filter(Boolean)));
+    const rawEmailKeys = Array.isArray(body?.emailKeys) ? body?.emailKeys : [];
+    const emailKeys = Array.from(
+      new Set(rawEmailKeys.map((value) => String(value)).filter(Boolean)),
+    );
 
     if (emailKeys.length === 0) {
-      return c.redirect(`/admin/feeds/${feedId}/emails?message=bulkDeleteNoop`);
+      return c.json({ ok: false, error: "No emails were selected." }, 400);
+    }
+
+    // The UI batches requests; cap to avoid accidental huge deletes in one request.
+    if (emailKeys.length > 250) {
+      return c.json(
+        {
+          ok: false,
+          error:
+            "Too many emailKeys for a single request. Please delete in smaller batches.",
+        },
+        413,
+      );
     }
 
     const candidates = emailKeys.filter((key) => allowedKeys.has(key));
-    const { ok: deletedOk } = await deleteKeysWithConcurrency(
-      emailStorage,
-      candidates,
-      35,
-    );
+    const { ok: deletedOk, failed: failedEmailKeys } =
+      await deleteKeysWithConcurrency(emailStorage, candidates, 35);
 
     const deletedSet = new Set(deletedOk);
     feedMetadata.emails = feedMetadata.emails.filter(
@@ -3420,21 +3279,21 @@ app.post("/feeds/:feedId/emails/bulk-delete", async (c) => {
     );
     await emailStorage.put(feedMetadataKey, JSON.stringify(feedMetadata));
 
-    return c.redirect(
-      `/admin/feeds/${feedId}/emails?message=bulkDeleted&count=${deletedOk.length}`,
-    );
+    return c.json({
+      ok: failedEmailKeys.length === 0,
+      deletedEmailKeys: deletedOk,
+      failedEmailKeys,
+    });
   } catch (error) {
     console.error("Error bulk deleting emails:", error);
-    return wantsJson
-      ? c.json(
-          {
-            ok: false,
-            error:
-              "Server error while deleting emails. This can happen if Cloudflare is rate-limiting requests or if the Worker hit a plan quota. Please try again.",
-          },
-          500,
-        )
-      : c.text("Error bulk deleting emails. Please try again.", 500);
+    return c.json(
+      {
+        ok: false,
+        error:
+          "Server error while deleting emails. This can happen if Cloudflare is rate-limiting requests or if the Worker hit a plan quota. Please try again.",
+      },
+      500,
+    );
   }
 });
 
@@ -3557,64 +3416,6 @@ async function removeFeedFromList(
   const removed = await removeFeedsFromListBulk(emailStorage, [feedId]);
   return removed.includes(feedId);
 }
-
-// Update feed via API (for in-place editing)
-app.post("/api/feeds/:feedId/update", async (c) => {
-  // Type assertion for environment variables
-  const env = c.env as unknown as Env;
-  const emailStorage = env.EMAIL_STORAGE;
-  const feedId = c.req.param("feedId");
-
-  try {
-    // Parse JSON data from request
-    const { title, description } = (await c.req.json()) as {
-      title?: unknown;
-      description?: unknown;
-    };
-
-    // Validate inputs
-    const parsedData = updateFeedSchema.parse({
-      title,
-      description,
-      language: "en", // We're defaulting to English
-    });
-
-    // Get existing feed config
-    const feedConfigKey = `feed:${feedId}:config`;
-    const existingConfig = (await emailStorage.get(feedConfigKey, {
-      type: "json",
-    })) as FeedConfig | null;
-
-    if (!existingConfig) {
-      return c.json({ error: "Feed not found" }, 404);
-    }
-
-    // Update feed configuration
-    await emailStorage.put(
-      feedConfigKey,
-      JSON.stringify({
-        ...existingConfig,
-        title: parsedData.title,
-        description: parsedData.description,
-        updated_at: Date.now(),
-      }),
-    );
-
-    // Update feed in the list of all feeds
-    await updateFeedInList(
-      emailStorage,
-      feedId,
-      parsedData.title,
-      parsedData.description,
-    );
-
-    // Return success response
-    return c.json({ success: true });
-  } catch (error) {
-    console.error("Error updating feed via API:", error);
-    return c.json({ error: "Error updating feed" }, 400);
-  }
-});
 
 // Export the Hono app
 export const handle = app;

@@ -251,22 +251,6 @@ describe("Admin Routes", () => {
         expect(payload.ok).toBe(false);
       });
 
-      it("should prevent API feed updates without authentication", async () => {
-        const res = await request("/admin/api/feeds/test-feed/update", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            title: "Updated Title",
-            description: "Updated Description",
-          }),
-        });
-
-        expect(res.status).toBe(302);
-        expect(res.headers.get("Location")).toBe("/admin/login");
-      });
-
       it("should allow feed deletion with valid authentication", async () => {
         const authCookie = await loginAndGetCookie();
         // First create a feed
@@ -380,24 +364,21 @@ describe("Admin Routes", () => {
         } | null;
         expect(feedListBefore?.feeds.length).toBe(2);
 
-        const bulkForm = new FormData();
-        for (const feed of feedListBefore?.feeds || []) {
-          bulkForm.append("feedIds", feed.id);
-        }
-
+        const feedIds = feedListBefore?.feeds.map((feed) => feed.id);
         const bulkDeleteRes = await request("/admin/feeds/bulk-delete", {
           method: "POST",
-          headers: { Cookie: authCookie },
-          body: bulkForm,
+          headers: {
+            Cookie: authCookie,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ feedIds }),
         });
 
-        expect(bulkDeleteRes.status).toBe(302);
-        expect(bulkDeleteRes.headers.get("Location")).toContain(
-          "/admin?view=list",
-        );
-        expect(bulkDeleteRes.headers.get("Location")).toContain(
-          "message=bulkDeleted",
-        );
+        expect(bulkDeleteRes.status).toBe(200);
+        expect(await bulkDeleteRes.json()).toMatchObject({
+          ok: true,
+          deletedFeedIds: feedIds,
+        });
 
         const feedListAfter = (await mockEnv.EMAIL_STORAGE.get(
           "feeds:list",

@@ -41,30 +41,6 @@ export const layoutStyles = `
 	    max-width: 1440px;
 	  }
   
-  /* Header Styles */
-  .header {
-    margin-bottom: var(--spacing-xl);
-  }
-  
-  .header h1 {
-    font-size: var(--font-size-xxl);
-    font-weight: var(--font-weight-bold);
-    margin-bottom: var(--spacing-xs);
-    line-height: 1.2;
-    background: var(--gradient-title);
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-    display: inline-block;
-  }
-  
-  .header p {
-    font-size: var(--font-size-lg);
-    color: var(--color-text-secondary);
-    margin-top: 0;
-    max-width: 80%;
-  }
-  
   /* Authentication Screen Layout */
   .auth-container {
     min-height: 100vh;
@@ -124,15 +100,6 @@ export const layoutStyles = `
     .container {
       padding: var(--spacing-md);
     }
-    
-    .header {
-      padding: var(--spacing-md) 0;
-      margin-bottom: var(--spacing-lg);
-    }
-    
-    .header h1 {
-      font-size: var(--font-size-xl);
-    }
   }
 
   .header-with-actions {
@@ -146,7 +113,7 @@ export const layoutStyles = `
     flex: 1;
   }
   
-  .header h1, .header-title h1 {
+  .header-title h1 {
     font-size: var(--font-size-xxl);
     font-weight: var(--font-weight-bold);
     margin-bottom: var(--spacing-xs);
@@ -159,7 +126,7 @@ export const layoutStyles = `
     display: inline-block;
   }
   
-  .header p, .header-title p {
+  .header-title p {
     font-size: var(--font-size-lg);
     color: var(--color-text-secondary);
     margin-top: 0;

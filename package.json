@@ -17,7 +17,6 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261223.1",
     "@types/mailparser": "^3.4.6",
-    "@types/rss": "^0.0.32",
     "@vitest/coverage-v8": "^5.0.0",
     "html-rewriter-wasm": "^0.4.1",
     "mailparser": "^3.15.5",

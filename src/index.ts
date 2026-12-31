@@ -2,10 +2,6 @@ import { Hono } from 'hono';
 import { handle as handleInbound } from './routes/inbound';
 import { handle as handleRSS, handleEmailView } from './routes/rss';
 import { handle as handleAdmin } from './routes/admin';
-import { Env } from './types';
-
-// Define allowed origins for CORS
-const ALLOWED_ORIGINS = ['https://getmynews.app', 'https://www.getmynews.app'];
 
 type IpVersion = 'v4' | 'v6';
 
@@ -95,24 +91,6 @@ async function getForwardEmailIps(version: IpVersion): Promise<string[]> {
     return FALLBACK_FORWARD_EMAIL_IPS[version];
   }
 }
-
-// CORS middleware
-app.use('*', async (c, next) => {
-  const origin = c.req.header('Origin');
-  if (origin && ALLOWED_ORIGINS.includes(origin)) {
-    c.header('Access-Control-Allow-Origin', origin);
-    c.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    c.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-    c.header('Access-Control-Max-Age', '86400');
-  }
-  
-  // Handle preflight requests
-  if (c.req.method === 'OPTIONS') {
-    return c.text('', 204);
-  }
-  
-  await next();
-});
 
 // Group routes by functionality
 const api = new Hono();

@@ -1,4 +1,4 @@
-import { EmailData, FeedConfig, FeedMetadata, FeedList, EmailMetadata } from '../types';
+import { EmailData, FeedConfig, FeedMetadata, EmailMetadata } from '../types';
 
 // Bounds the KV reads that one delivery spends on relisting lost emails
 const MAX_RECOVERED_EMAILS = 20;
@@ -100,58 +100,3 @@ export async function getEmailData(
 ): Promise<EmailData | null> {
   return await kv.get(key, { type: 'json' }) as EmailData | null;
 }
-
-/**
- * Create a new feed
- */
-export async function createFeed(
-  kv: KVNamespace,
-  feedId: string,
-  feedConfig: FeedConfig
-): Promise<void> {
-  // Store feed configuration
-  const feedConfigKey = `feed:${feedId}:config`;
-  await kv.put(feedConfigKey, JSON.stringify(feedConfig));
-  
-  // Create empty metadata for the feed
-  const feedMetadataKey = `feed:${feedId}:metadata`;
-  await kv.put(feedMetadataKey, JSON.stringify({
-    emails: []
-  }));
-  
-  // Add feed to the list of all feeds
-  await addFeedToList(kv, feedId, feedConfig.title, feedConfig.description);
-}
-
-/**
- * Add a feed to the global list
- */
-export async function addFeedToList(
-  kv: KVNamespace,
-  feedId: string,
-  title: string,
-  description?: string
-): Promise<void> {
-  const feedListKey = 'feeds:list';
-  const existingList = await kv.get(feedListKey, { type: 'json' }) as FeedList | null;
-  
-  const feedList: FeedList = existingList || { feeds: [] };
-  
-  feedList.feeds.push({
-    id: feedId,
-    title,
-    description
-  });
-  
-  await kv.put(feedListKey, JSON.stringify(feedList));
-}
-
-/**
- * Get all feeds
- */
-export async function getAllFeeds(kv: KVNamespace): Promise<FeedList> {
-  const feedListKey = 'feeds:list';
-  const feedList = await kv.get(feedListKey, { type: 'json' }) as FeedList | null;
-  
-  return feedList || { feeds: [] };
-} 

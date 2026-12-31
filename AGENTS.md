@@ -23,7 +23,7 @@ Core goals:
 
 - `setup.sh`: bootstraps local setup, KV namespaces, secrets, and local Wrangler config
 - `wrangler-example.toml`: template used by setup
-- `src/index.ts`: app boot + CORS + inbound IP allowlist middleware
+- `src/index.ts`: app boot + inbound IP allowlist middleware
 - `src/routes/inbound.ts`: email ingestion endpoint
 - `src/utils/email-parser.ts`: turns a ForwardEmail payload into a stored email
 - `src/utils/email-content.ts`: turns an email body into safe HTML
