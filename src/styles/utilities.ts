@@ -12,9 +12,6 @@ export const utilityStyles = `
     animation: fadeIn 0.5s ease-out;
   }
 
-  .muted {
-    color: var(--color-text-secondary);
-  }
 
   @media (prefers-reduced-motion: reduce) {
     .fade-in {

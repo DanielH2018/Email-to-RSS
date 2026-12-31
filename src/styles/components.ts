@@ -383,7 +383,7 @@ export const componentStyles = `
     overflow: hidden;
   }
 
-  /* Toolbar + segmented control (Apple-ish) */
+  /* Toolbar */
   .toolbar {
     display: flex;
     align-items: center;
@@ -443,47 +443,6 @@ export const componentStyles = `
     -webkit-backdrop-filter: blur(var(--blur-sm));
   }
 
-  .segmented {
-    display: inline-flex;
-    border-radius: var(--radius-pill);
-    padding: 2px;
-    border: 1px solid var(--color-border);
-    background-color: rgba(60, 60, 67, 0.12);
-    backdrop-filter: blur(var(--blur-sm));
-    -webkit-backdrop-filter: blur(var(--blur-sm));
-    box-shadow: var(--shadow-sm);
-  }
-
-  .segmented-item {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 8px 12px;
-    border-radius: var(--radius-pill);
-    text-decoration: none;
-    color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
-    font-weight: var(--font-weight-semibold);
-    user-select: none;
-    transition: all var(--transition-fast);
-  }
-
-  .segmented-item:hover {
-    color: var(--color-text-primary);
-  }
-
-  .segmented-item.is-active {
-    color: var(--color-text-primary);
-    background-color: rgba(255, 255, 255, 0.12);
-    box-shadow: var(--shadow-sm);
-  }
-
-  @media (prefers-color-scheme: light) {
-    .segmented-item.is-active {
-      background-color: rgba(255, 255, 255, 0.85);
-    }
-  }
-
   /* Tables */
   .table-wrap {
     overflow-x: auto;
@@ -501,11 +460,6 @@ export const componentStyles = `
   table.table {
     width: 100%;
     border-collapse: collapse;
-  }
-
-  table.table.table-feeds {
-    min-width: 860px;
-    table-layout: fixed;
   }
 
   table.table.table-emails {
@@ -620,39 +574,12 @@ export const componentStyles = `
     border-bottom: none;
   }
 
-  table.table code {
-    font-family: var(--font-family-mono);
-    font-size: 13px;
-  }
-
   .truncate {
     display: block;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     max-width: 100%;
-  }
-
-  /* Compact copy-to-clipboard for table cells */
-  .copyable.copyable-inline {
-    margin-bottom: 0;
-    padding: 0;
-    background-color: transparent;
-    border: none;
-  }
-
-  .copyable.copyable-inline .copyable-content {
-    padding: 6px 8px;
-    border-radius: var(--radius-sm);
-    width: 100%;
-  }
-
-  .copyable.copyable-inline .copyable-value {
-    margin-right: var(--spacing-xs);
-    word-break: normal;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .row-actions {

@@ -128,10 +128,10 @@ const authSchema = z.object({
   password: z.string().min(1, "Password is required"),
 });
 
-/** A value that a click copies. Without a label it is the compact table cell. */
-function copyable(label: string | null, value: string) {
-  return html`<div class="copyable${label ? "" : " copyable-inline"}">
-    ${label ? html`<span class="copyable-label">${label}:</span>` : ""}
+/** A labelled value that a click copies. */
+function copyable(label: string, value: string) {
+  return html`<div class="copyable">
+    <span class="copyable-label">${label}:</span>
     <div class="copyable-content">
       <span class="copyable-value" data-copy="${value}" title="${value}"
         >${value}</span
@@ -300,7 +300,6 @@ app.get("/", async (c) => {
   const env = c.env as unknown as Env;
   const emailStorage = env.EMAIL_STORAGE;
   const url = new URL(c.req.url);
-  const view = url.searchParams.get("view") === "table" ? "table" : "list";
 
   // List all feeds
   const feedList = await listAllFeeds(emailStorage);
@@ -319,38 +318,11 @@ app.get("/", async (c) => {
     })),
   );
 
-  const viewHref = (nextView: "list" | "table") => {
-    const nextUrl = new URL(url);
-    nextUrl.pathname = "/admin";
-    nextUrl.searchParams.set("view", nextView);
-    const qs = nextUrl.searchParams.toString();
-    return `${nextUrl.pathname}${qs ? `?${qs}` : ""}`;
-  };
-
-  const viewToggle = html`
-    <div class="segmented" role="tablist" aria-label="Feed view">
-      <a
-        class="segmented-item ${view === "list" ? "is-active" : ""}"
-        href="${viewHref("list")}"
-        role="tab"
-        aria-selected="${view === "list" ? "true" : "false"}"
-        >List</a
-      >
-      <a
-        class="segmented-item ${view === "table" ? "is-active" : ""}"
-        href="${viewHref("table")}"
-        role="tab"
-        aria-selected="${view === "table" ? "true" : "false"}"
-        >Table</a
-      >
-    </div>
-  `;
-
   return c.html(
     layout(
       "Dashboard",
       html`
-        <div class="container ${view === "table" ? "container-wide" : ""} fade-in">
+        <div class="container fade-in">
           <div class="header-with-actions">
             <div class="header-title">
               <h1>Email to RSS Admin</h1>
@@ -396,7 +368,6 @@ app.get("/", async (c) => {
               </div>
 
               <input type="hidden" id="language" name="language" value="en" />
-              <input type="hidden" name="view" value="${view}" />
 
               <button type="submit" class="button">Create Feed</button>
             </form>
@@ -409,197 +380,13 @@ app.get("/", async (c) => {
 	                >${feedsWithConfig.length}</span
 	              >
 	            </div>
-	            <div class="toolbar-group">${viewToggle}</div>
 	          </div>
 
           ${feedsWithConfig.length === 0
             ? html`<div class="card">
                 <p>You don't have any feeds yet. Create one above.</p>
               </div>`
-            : view === "table"
-              ? html`
-	                  <div class="card">
-	                    <form
-	                      id="bulk-feed-delete-form"
-	                      onsubmit="return onBulkFeedDeleteSubmit(event)"
-	                    >
-                      <div class="toolbar">
-                        <div class="toolbar-group toolbar-group-fill">
-                          <input
-                            type="search"
-                            id="feed-search"
-                            class="search"
-                            placeholder="Search title, feed id, or description"
-                            oninput="scheduleFeedFilter()"
-                          />
-                          <span class="pill" id="feed-match-count"
-                            >Showing ${feedsWithConfig.length}</span
-                          >
-                          <span class="pill" id="selected-feed-count"
-                            >0 selected</span
-                          >
-                          <button
-                            type="button"
-                            class="button button-small button-secondary"
-                            onclick="selectMatchingFeeds()"
-                          >
-                            Select Results
-                          </button>
-                          <button
-                            type="button"
-                            class="button button-small button-secondary"
-                            onclick="clearFeedSelection()"
-                          >
-                            Clear Selection
-                          </button>
-                          <button
-                            id="bulk-delete-feeds-button"
-                            type="submit"
-                            class="button button-small button-danger"
-                            disabled
-                          >
-                            Delete Selected
-                          </button>
-                        </div>
-                      </div>
-
-                      <div class="table-wrap">
-                        <table class="table table-feeds">
-                          <colgroup>
-                            <col data-col="select" style="width: 44px;" />
-                            <col data-col="title" style="width: 340px;" />
-                            <col data-col="feedId" style="width: 160px;" />
-                            <col data-col="email" style="width: 220px;" />
-                            <col data-col="rss" style="width: 220px;" />
-                            <col data-col="actions" style="width: 200px;" />
-                          </colgroup>
-                          <thead>
-                            <tr>
-                              <th>
-                                <input
-                                  type="checkbox"
-                                  id="select-all-feeds"
-                                  onchange="toggleAllFeeds(this.checked)"
-                                />
-                              </th>
-                              <th class="th-resizable" data-sort-key="title" aria-sort="none">
-                                <button type="button" class="th-button" data-sort-key="title">
-                                  Title <span class="sort-indicator" aria-hidden="true"></span>
-                                </button>
-                                <div class="col-resizer" data-col="title" title="Resize"></div>
-                              </th>
-                              <th class="th-resizable" data-sort-key="feedId" aria-sort="none">
-                                <button type="button" class="th-button" data-sort-key="feedId">
-                                  Feed ID <span class="sort-indicator" aria-hidden="true"></span>
-                                </button>
-                                <div class="col-resizer" data-col="feedId" title="Resize"></div>
-                              </th>
-                              <th class="th-resizable" data-sort-key="email" aria-sort="none">
-                                <button type="button" class="th-button" data-sort-key="email">
-                                  Email <span class="sort-indicator" aria-hidden="true"></span>
-                                </button>
-                                <div class="col-resizer" data-col="email" title="Resize"></div>
-                              </th>
-                              <th class="th-resizable" data-sort-key="rss" aria-sort="none">
-                                <button type="button" class="th-button" data-sort-key="rss">
-                                  RSS <span class="sort-indicator" aria-hidden="true"></span>
-                                </button>
-                                <div class="col-resizer" data-col="rss" title="Resize"></div>
-                              </th>
-                              <th class="th-resizable">
-                                <span>Actions</span>
-                                <div class="col-resizer" data-col="actions" title="Resize"></div>
-                              </th>
-                            </tr>
-                          </thead>
-                          <tbody id="feed-table-body">
-                            ${feedsWithConfig.map((feed) => {
-                              const emailAddress = `${feed.id}@${env.DOMAIN}`;
-                              const { rssUrl } = feed;
-                              const titleDisplay = clampText(feed.title, 160);
-                              const titleHover = clampText(feed.title, 1000);
-                              const sortTitle = titleHover.toLowerCase();
-                              const sortFeedId = feed.id.toLowerCase();
-                              const sortEmail = emailAddress.toLowerCase();
-                              const sortRss = rssUrl.toLowerCase();
-                              const descDisplay = clampText(feed.description || "", 220);
-                              const descHover = clampText(feed.description || "", 1000);
-                              const searchHaystack =
-                                `${clampText(feed.title, 320)} ${feed.id} ${clampText(feed.description || "", 320)}`.toLowerCase();
-
-                              return html`
-                            <tr
-                              class="feed-row"
-                              data-feed-id="${feed.id}"
-                              data-search="${searchHaystack}"
-                              data-sort-title="${sortTitle}"
-                              data-sort-feed-id="${sortFeedId}"
-                              data-sort-email="${sortEmail}"
-                              data-sort-rss="${sortRss}"
-                            >
-                                  <td>
-                                    <input
-                                      type="checkbox"
-                                      class="feed-select"
-                                      name="feedIds"
-                                      value="${feed.id}"
-                                      onchange="updateFeedSelectionState()"
-                                    />
-                                  </td>
-                                  <td>
-                                    <strong class="truncate" title="${titleHover}"
-                                      >${titleDisplay}</strong
-                                    >
-                                    ${feed.description
-                                      ? html`<div
-                                          class="muted truncate"
-                                          style="font-size: var(--font-size-sm); margin-top: 4px;"
-                                          title="${descHover}"
-                                        >
-                                          ${descDisplay}
-                                        </div>`
-                                      : ""}
-                                  </td>
-                                  <td><code>${feed.id}</code></td>
-                                  <td>
-                                    ${copyable(null, emailAddress)}
-                                  </td>
-                                  <td>
-                                    ${copyable(null, rssUrl)}
-                                  </td>
-                                  <td>
-                                    <div class="row-actions">
-                                      <a
-                                        href="/admin/feeds/${feed.id}/edit"
-                                        class="button button-small"
-                                        >Edit</a
-                                      >
-                                      <a
-                                        href="/admin/feeds/${feed.id}/emails"
-                                        class="button button-small"
-                                        >Emails</a
-                                      >
-                                      <button
-                                        type="button"
-                                        class="button button-small button-danger button-delete"
-                                        data-delete-kind="feed"
-                                        data-feed-id="${feed.id}"
-                                        data-view="table"
-                                      >
-                                        Delete
-                                      </button>
-                                    </div>
-                                  </td>
-                                </tr>
-                              `;
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    </form>
-                  </div>
-                `
-              : html`
+            : html`
                   <div class="toolbar">
                     <div class="toolbar-group toolbar-group-fill">
                       <input
@@ -609,9 +396,6 @@ app.get("/", async (c) => {
                         placeholder="Search title, feed id, or description"
                         oninput="scheduleFeedFilter()"
                       />
-                      <span class="pill"
-                        >Tip: use Table view for bulk deletion.</span
-                      >
                     </div>
                   </div>
 
@@ -667,7 +451,6 @@ app.get("/", async (c) => {
                                 class="button button-small button-danger button-delete"
                                 data-delete-kind="feed"
                                 data-feed-id="${feed.id}"
-                                data-view="list"
                               >
                                 Delete
                               </button>
@@ -683,39 +466,13 @@ app.get("/", async (c) => {
         <script>
           ${raw(`
 	        let FEED_ROWS = [];
-	        let FEED_CHECKBOXES = [];
-	        let FEED_SELECTED_COUNT_EL = null;
-	        let FEED_MATCH_COUNT_EL = null;
 	        let FEED_TOTAL_COUNT_EL = null;
-	        let FEED_BULK_DELETE_BUTTON_EL = null;
-	        let FEED_SELECT_ALL_EL = null;
 	        let FEED_FILTER_TIMER = null;
-	        let FEED_BULK_DELETE_IN_PROGRESS = false;
-	        let FEED_SORT_KEY = 'title';
-	        let FEED_SORT_DIR = 'asc';
-	        const FEED_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 	        function initFeedUI() {
 	          FEED_ROWS = Array.from(document.querySelectorAll('.feed-row'));
-	          FEED_CHECKBOXES = Array.from(document.querySelectorAll('.feed-select'));
-	          FEED_SELECTED_COUNT_EL = document.getElementById('selected-feed-count');
-	          FEED_MATCH_COUNT_EL = document.getElementById('feed-match-count');
 	          FEED_TOTAL_COUNT_EL = document.getElementById('feed-total-count');
-	          FEED_BULK_DELETE_BUTTON_EL = document.getElementById('bulk-delete-feeds-button');
-	          FEED_SELECT_ALL_EL = document.getElementById('select-all-feeds');
-	          setupFeedTableResizing();
-	          setupFeedTableSorting();
 	          setupFeedDeleteButtons();
-          updateFeedMatchCount();
-          updateFeedSelectionState();
-        }
-
-        function updateFeedMatchCount() {
-          if (!FEED_MATCH_COUNT_EL) return;
-          const total = FEED_ROWS.length;
-          const visible = FEED_ROWS.filter((row) => !row.hidden).length;
-          const query = (document.getElementById('feed-search')?.value || '').trim();
-          FEED_MATCH_COUNT_EL.textContent = query ? ('Showing ' + visible + ' of ' + total) : ('Showing ' + total);
         }
 
         function scheduleFeedFilter() {
@@ -725,182 +482,9 @@ app.get("/", async (c) => {
           FEED_FILTER_TIMER = setTimeout(filterFeedRows, 120);
         }
 
-        function getSortValue(row, key) {
-          const prop = 'sort' + key.charAt(0).toUpperCase() + key.slice(1);
-          return (row.dataset && row.dataset[prop]) ? row.dataset[prop] : '';
-        }
-
-        function updateFeedSortIndicators(table) {
-          const headerCells = Array.from(table.querySelectorAll('th[data-sort-key]'));
-          headerCells.forEach((th) => {
-            const key = th.getAttribute('data-sort-key') || '';
-            const indicator = th.querySelector('.sort-indicator');
-            const active = key === FEED_SORT_KEY;
-
-            if (indicator) {
-              indicator.textContent = active ? (FEED_SORT_DIR === 'asc' ? '^' : 'v') : '';
-            }
-            th.setAttribute('aria-sort', active ? (FEED_SORT_DIR === 'asc' ? 'ascending' : 'descending') : 'none');
-          });
-        }
-
-        function sortFeedTableBy(key) {
-          const table = document.querySelector('table.table-feeds');
-          const tbody = document.getElementById('feed-table-body');
-          if (!table || !tbody) return;
-
-          if (FEED_SORT_KEY === key) {
-            FEED_SORT_DIR = FEED_SORT_DIR === 'asc' ? 'desc' : 'asc';
-          } else {
-            FEED_SORT_KEY = key;
-            FEED_SORT_DIR = 'asc';
-          }
-
-          const dirMultiplier = FEED_SORT_DIR === 'asc' ? 1 : -1;
-          const rows = Array.from(tbody.querySelectorAll('.feed-row'));
-          rows.sort((a, b) => {
-            const av = getSortValue(a, FEED_SORT_KEY);
-            const bv = getSortValue(b, FEED_SORT_KEY);
-            return dirMultiplier * FEED_COLLATOR.compare(av, bv);
-          });
-
-          const fragment = document.createDocumentFragment();
-          rows.forEach((row) => fragment.appendChild(row));
-          tbody.appendChild(fragment);
-
-          updateFeedSortIndicators(table);
-        }
-
-        function setupFeedTableSorting() {
-          const table = document.querySelector('table.table-feeds');
-          if (!table) return;
-
-          table.querySelectorAll('button.th-button[data-sort-key]').forEach((button) => {
-            button.addEventListener('click', () => {
-              const key = button.getAttribute('data-sort-key') || '';
-              if (!key) return;
-              sortFeedTableBy(key);
-            });
-          });
-
-          updateFeedSortIndicators(table);
-        }
-
-        function setupFeedTableResizing() {
-          const table = document.querySelector('table.table-feeds');
-          if (!table) return;
-
-          const storageKey = 'email-to-rss.admin.feedsTable.colWidths';
-          const minWidths = {
-            title: 220,
-            feedId: 120,
-            email: 160,
-            rss: 160,
-            actions: 160,
-          };
-          const defaultWidths = {
-            title: 340,
-            feedId: 160,
-            email: 220,
-            rss: 220,
-            actions: 200,
-          };
-
-          const cols = Array.from(table.querySelectorAll('colgroup col'));
-          const colByKey = {};
-          cols.forEach((col) => {
-            const key = col.getAttribute('data-col');
-            if (key) colByKey[key] = col;
-          });
-
-          // Restore widths
-          try {
-            const saved = JSON.parse(localStorage.getItem(storageKey) || '{}');
-            Object.keys(saved || {}).forEach((key) => {
-              const px = Number(saved[key]);
-              if (!colByKey[key] || !Number.isFinite(px)) return;
-              colByKey[key].style.width = px + 'px';
-            });
-          } catch {
-            // Ignore bad localStorage values
-          }
-
-          const persist = () => {
-            try {
-              const out = {};
-              Object.keys(colByKey).forEach((key) => {
-                if (key === 'select') return;
-                const px = parseInt(colByKey[key].style.width || '0', 10);
-                if (Number.isFinite(px) && px > 0) out[key] = px;
-              });
-              localStorage.setItem(storageKey, JSON.stringify(out));
-            } catch {
-              // localStorage may be unavailable in some modes; ignore
-            }
-          };
-
-          let active = null;
-          let rafId = 0;
-          let pendingWidth = 0;
-
-          table.querySelectorAll('.col-resizer').forEach((handle) => {
-            handle.addEventListener('pointerdown', (event) => {
-              event.preventDefault();
-              event.stopPropagation();
-
-              const key = handle.getAttribute('data-col');
-              const col = key ? colByKey[key] : null;
-              if (!key || !col) return;
-
-              const th = handle.closest('th');
-              const startWidth = th ? th.getBoundingClientRect().width : parseInt(col.style.width || '0', 10) || 120;
-
-              active = { key, col, startX: event.clientX, startWidth };
-              document.body.classList.add('is-resizing');
-              handle.setPointerCapture(event.pointerId);
-            });
-
-            handle.addEventListener('pointermove', (event) => {
-              if (!active) return;
-              const minPx = minWidths[active.key] || 120;
-              const nextWidth = Math.max(minPx, Math.round(active.startWidth + (event.clientX - active.startX)));
-              pendingWidth = nextWidth;
-              if (rafId) return;
-              rafId = requestAnimationFrame(() => {
-                active.col.style.width = pendingWidth + 'px';
-                rafId = 0;
-              });
-            });
-
-            const finish = () => {
-              if (!active) return;
-              active = null;
-              document.body.classList.remove('is-resizing');
-              persist();
-            };
-            handle.addEventListener('pointerup', finish);
-            handle.addEventListener('pointercancel', finish);
-
-            handle.addEventListener('dblclick', (event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              const key = handle.getAttribute('data-col');
-              const col = key ? colByKey[key] : null;
-              const px = key ? defaultWidths[key] : null;
-              if (!key || !col || !px) return;
-              col.style.width = px + 'px';
-              persist();
-            });
-          });
-        }
-
         const DELETE_CONFIRM_LABEL = 'Confirm delete';
         const DELETE_LOADING_LABEL = 'Deleting...';
         const DELETE_CONFIRM_TIMEOUT_MS = 4000;
-
-        function getDeleteView() {
-          return new URL(window.location.href).searchParams.get('view') || 'list';
-        }
 
         function resetDeleteButton(buttonEl) {
           if (!buttonEl) return;
@@ -941,8 +525,8 @@ app.get("/", async (c) => {
           }, 240);
         }
 
-        async function deleteFeedRequest(feedId, view) {
-          const res = await fetch('/admin/feeds/' + encodeURIComponent(feedId) + '/delete?view=' + encodeURIComponent(view), {
+        async function deleteFeedRequest(feedId) {
+          const res = await fetch('/admin/feeds/' + encodeURIComponent(feedId) + '/delete', {
             method: 'POST',
             headers: {
               'Accept': 'application/json',
@@ -959,12 +543,9 @@ app.get("/", async (c) => {
 
         function refreshFeedRowCache() {
           FEED_ROWS = Array.from(document.querySelectorAll('.feed-row'));
-          FEED_CHECKBOXES = Array.from(document.querySelectorAll('.feed-select'));
           if (FEED_TOTAL_COUNT_EL) {
             FEED_TOTAL_COUNT_EL.textContent = String(FEED_ROWS.length);
           }
-          updateFeedMatchCount();
-          updateFeedSelectionState();
         }
 
         function setupFeedDeleteButtons() {
@@ -1009,11 +590,10 @@ app.get("/", async (c) => {
                 : null;
 
               const feedId = button.getAttribute('data-feed-id') || '';
-              const view = button.getAttribute('data-view') || getDeleteView();
               const row = button.closest('.feed-row');
 
               try {
-                await deleteFeedRequest(feedId, view);
+                await deleteFeedRequest(feedId);
 
                 if (toast && toast.update) {
                   toast.update('Feed deleted.', { type: 'success', loading: false, duration: 3200 });
@@ -1053,80 +633,13 @@ app.get("/", async (c) => {
           });
         }
 
-        function updateFeedSelectionState() {
-          if (!FEED_CHECKBOXES.length) {
-            return;
-          }
-
-          const selected = FEED_CHECKBOXES.filter((checkbox) => checkbox.checked);
-
-          if (FEED_SELECTED_COUNT_EL) {
-            FEED_SELECTED_COUNT_EL.textContent = selected.length + ' selected';
-          }
-          if (FEED_BULK_DELETE_BUTTON_EL) {
-            FEED_BULK_DELETE_BUTTON_EL.disabled = selected.length === 0;
-          }
-          if (FEED_SELECT_ALL_EL) {
-            const visibleCheckboxes = FEED_CHECKBOXES.filter((checkbox) => !(checkbox.closest('tr')?.hidden));
-            FEED_SELECT_ALL_EL.checked = visibleCheckboxes.length > 0 && visibleCheckboxes.every((checkbox) => checkbox.checked);
-          }
-        }
-
-        function toggleAllFeeds(checked) {
-          FEED_CHECKBOXES.forEach((checkbox) => {
-            if (!checkbox.closest('tr')?.hidden) {
-              checkbox.checked = checked;
-            }
-          })
-          updateFeedSelectionState();
-        }
-
-        function setVisibleFeedSelection(checked) {
-          FEED_CHECKBOXES.forEach((checkbox) => {
-            if (!checkbox.closest('tr')?.hidden) {
-              checkbox.checked = checked;
-            }
-          })
-          updateFeedSelectionState();
-        }
-
-        function selectMatchingFeeds() {
-          setVisibleFeedSelection(true);
-        }
-
-        function clearFeedSelection() {
-          FEED_CHECKBOXES.forEach((checkbox) => {
-            checkbox.checked = false;
-          })
-          updateFeedSelectionState();
-        }
-
         function filterFeedRows() {
           const query = (document.getElementById('feed-search')?.value || '').toLowerCase().trim();
           FEED_ROWS.forEach((row) => {
             const haystack = row.getAttribute('data-search') || '';
             row.hidden = !!query && !haystack.includes(query);
           });
-          updateFeedMatchCount();
-          updateFeedSelectionState();
         }
-
-	        function confirmBulkFeedDelete() {
-	          const selected = FEED_CHECKBOXES.filter((checkbox) => checkbox.checked).length;
-	          if (selected === 0) return false;
-	
-	          const query = (document.getElementById('feed-search')?.value || '').trim();
-	          const extra =
-	            selected >= 50 && !query
-	              ? '\\n\\nThis is a large delete. Tip: use Search to narrow down spam first.'
-	              : '';
-	          return confirm(
-	            'Delete ' +
-	              selected +
-	              ' selected feed(s) and all their stored emails?' +
-	              extra,
-	          );
-	        }
 
 	        function setButtonLoading(buttonEl, loading, label) {
 	          if (!buttonEl) return;
@@ -1144,187 +657,6 @@ app.get("/", async (c) => {
 	          const original = buttonEl.dataset.originalLabel || (buttonEl.textContent || '').trim();
 	          buttonEl.classList.remove('is-loading');
 	          buttonEl.innerHTML = original;
-	        }
-
-	        function removeFeedRowsById(feedIds) {
-	          const toRemove = new Set((feedIds || []).map((v) => String(v)));
-	          if (toRemove.size === 0) return;
-	
-	          FEED_ROWS.forEach((row) => {
-	            const checkbox = row.querySelector('input.feed-select');
-	            const id = checkbox ? checkbox.value : '';
-	            if (toRemove.has(id)) {
-	              row.remove();
-	            }
-	          });
-	
-	          FEED_ROWS = Array.from(document.querySelectorAll('.feed-row'));
-	          FEED_CHECKBOXES = Array.from(document.querySelectorAll('.feed-select'));
-	
-	          if (FEED_TOTAL_COUNT_EL) {
-	            FEED_TOTAL_COUNT_EL.textContent = String(FEED_ROWS.length);
-	          }
-	        }
-
-	        function onBulkFeedDeleteSubmit(event) {
-	          if (event && event.preventDefault) event.preventDefault();
-	          void bulkDeleteSelectedFeeds();
-	          return false;
-	        }
-
-	        async function bulkDeleteSelectedFeeds() {
-	          if (FEED_BULK_DELETE_IN_PROGRESS) return;
-	          const selectedIds = FEED_CHECKBOXES.filter((checkbox) => checkbox.checked).map((checkbox) => checkbox.value);
-	          if (selectedIds.length === 0) {
-	            if (window.showToast) window.showToast('No feeds selected.', { type: 'info' });
-	            return;
-	          }
-	          if (!confirmBulkFeedDelete()) {
-	            return;
-	          }
-	
-	          FEED_BULK_DELETE_IN_PROGRESS = true;
-	          setButtonLoading(FEED_BULK_DELETE_BUTTON_EL, true, 'Deleting...');
-	
-	          const toast = window.showToast
-	            ? window.showToast('Deleting ' + selectedIds.length + ' feed(s)...', { type: 'info', loading: true, duration: 0 })
-	            : null;
-	
-	          const batchSize = 10;
-	          let deletedTotal = 0;
-	          const failed = [];
-	
-	          try {
-	            for (let i = 0; i < selectedIds.length; i += batchSize) {
-	              const batch = selectedIds.slice(i, i + batchSize);
-	              const res = await fetch('/admin/feeds/bulk-delete', {
-	                method: 'POST',
-	                headers: {
-	                  'Content-Type': 'application/json',
-	                  'Accept': 'application/json',
-	                },
-	                credentials: 'same-origin',
-	                body: JSON.stringify({ feedIds: batch }),
-	              });
-	
-	              let data = {};
-	              if (window.parseJsonResponseOrThrow) {
-	                data = await window.parseJsonResponseOrThrow(res, { prefix: 'Bulk feed delete failed' });
-	              } else {
-	                data = await res.json().catch(() => ({}));
-	                if (!res.ok) {
-	                  const message = data && data.error ? String(data.error) : ('Bulk feed delete failed (HTTP ' + res.status + ')');
-	                  throw new Error(message);
-	                }
-	              }
-	
-	              const deletedIds = Array.isArray(data.deletedFeedIds) ? data.deletedFeedIds : batch;
-	              const failedIds = Array.isArray(data.failedFeedIds) ? data.failedFeedIds : [];
-	              const failureDetails = Array.isArray(data.failures) ? data.failures : [];
-	
-	              removeFeedRowsById(deletedIds);
-	              deletedTotal += deletedIds.length;
-	
-	              if (toast && toast.update) {
-	                const done = Math.min(i + batch.length, selectedIds.length);
-	                toast.update('Deleting... (' + done + ' of ' + selectedIds.length + ')', { type: 'info' });
-	              }
-	
-	              // Keep selection state consistent as rows disappear.
-	              updateFeedMatchCount();
-	              updateFeedSelectionState();
-
-		              // If a batch fails for some feeds, retry those one-by-one using the bulk-delete
-		              // endpoint with a single id (keeps semantics consistent and avoids hiding active feeds).
-		              if (failedIds.length > 0) {
-	                if (toast && toast.update) {
-	                  toast.update('Retrying ' + failedIds.length + ' failed feed(s) one-by-one...', { type: 'info' });
-	                }
-
-		                const stillFailed = [];
-		                for (let j = 0; j < failedIds.length; j++) {
-		                  const feedId = String(failedIds[j] || '');
-		                  if (!feedId) continue;
-		                  try {
-		                    const retryRes = await fetch('/admin/feeds/bulk-delete', {
-		                      method: 'POST',
-		                      headers: {
-		                        'Content-Type': 'application/json',
-		                        'Accept': 'application/json',
-		                      },
-		                      credentials: 'same-origin',
-		                      body: JSON.stringify({ feedIds: [feedId] }),
-		                    });
-
-		                    let retryData = {};
-		                    if (window.parseJsonResponseOrThrow) {
-		                      retryData = await window.parseJsonResponseOrThrow(retryRes, { prefix: 'Retry delete failed' });
-		                    } else {
-		                      retryData = await retryRes.json().catch(() => ({}));
-		                      if (!retryRes.ok) {
-		                        const message = retryData && retryData.error ? String(retryData.error) : ('Retry delete failed (HTTP ' + retryRes.status + ')');
-		                        throw new Error(message);
-		                      }
-		                    }
-
-		                    const retryDeleted = Array.isArray(retryData.deletedFeedIds) ? retryData.deletedFeedIds : [];
-		                    const retryFailed = Array.isArray(retryData.failedFeedIds) ? retryData.failedFeedIds : [];
-
-		                    if (retryDeleted.includes(feedId)) {
-		                      removeFeedRowsById([feedId]);
-		                      deletedTotal += 1;
-		                    } else if (retryFailed.includes(feedId)) {
-		                      stillFailed.push(feedId);
-		                    } else {
-		                      stillFailed.push(feedId);
-		                    }
-		                  } catch (e) {
-		                    stillFailed.push(feedId);
-		                  }
-
-	                  if (toast && toast.update) {
-	                    toast.update('Retrying... (' + (j + 1) + ' of ' + failedIds.length + ')', { type: 'info' });
-	                  }
-	                }
-
-	                // Replace failed ids from this batch with only the ones that still failed after retry.
-	                if (stillFailed.length > 0) {
-	                  failed.push(...stillFailed);
-	                  if (window.showToast && failureDetails.length > 0) {
-	                    const first = failureDetails[0] && failureDetails[0].error ? String(failureDetails[0].error) : '';
-	                    if (first) {
-	                      window.showToast('Some feeds failed to delete: ' + first, { type: 'error' });
-	                    }
-	                  }
-	                }
-
-	                updateFeedMatchCount();
-	                updateFeedSelectionState();
-	              }
-	            }
-	
-	            if (toast && toast.dismiss) toast.dismiss();
-	            const uniqueFailed = Array.from(new Set(failed.map((v) => String(v)).filter(Boolean)));
-	            if (uniqueFailed.length > 0) {
-	              if (window.showToast) {
-	                window.showToast(
-	                  'Deleted ' + deletedTotal + ' feed(s). ' + uniqueFailed.length + ' failed (still visible).',
-	                  { type: 'error' },
-	                );
-	              }
-	            } else {
-	              if (window.showToast) window.showToast('Deleted ' + deletedTotal + ' feed(s).', { type: 'success' });
-	            }
-	          } catch (error) {
-	            if (toast && toast.dismiss) toast.dismiss();
-	            if (window.showToast) {
-	              window.showToast((error && error.message) ? error.message : 'Bulk feed delete failed.', { type: 'error' });
-	            }
-	          } finally {
-	            FEED_BULK_DELETE_IN_PROGRESS = false;
-	            setButtonLoading(FEED_BULK_DELETE_BUTTON_EL, false);
-	            updateFeedSelectionState();
-	          }
 	        }
 
 	        document.addEventListener('DOMContentLoaded', () => {
@@ -1349,7 +681,6 @@ app.post("/feeds/create", async (c) => {
     const title = formData.get("title")?.toString() || "";
     const description = formData.get("description")?.toString();
     const language = formData.get("language")?.toString() || "en";
-    const view = formData.get("view")?.toString() === "table" ? "table" : "list";
     const allowedSenders = parseAllowedSenders(
       formData.get("allowed_senders")?.toString() || "",
     );
@@ -1399,7 +730,7 @@ app.post("/feeds/create", async (c) => {
     );
 
     // Redirect back to admin page
-    return c.redirect(`/admin?view=${view}`);
+    return c.redirect("/admin");
   } catch (error) {
     console.error("Error creating feed:", error);
     return c.text("Error creating feed. Please try again.", 400);
@@ -1622,41 +953,27 @@ async function purgeFeedKeys(
 }
 
 /**
- * Delete feeds with all their stored emails. A feed leaves the dashboard only
+ * Delete a feed with all its stored emails. The feed leaves the dashboard only
  * when nothing of it is left, so deleting it again continues a delete that
- * stopped part way.
+ * stopped part way. Returns false when something is left.
  */
-async function deleteFeeds(
+async function deleteFeed(
   emailStorage: KVNamespace,
-  feedIds: string[],
-): Promise<{ deletedFeedIds: string[]; failedFeedIds: string[] }> {
-  let deletedFeedIds: string[] = [];
-  const failedFeedIds: string[] = [];
-
-  for (const feedId of feedIds) {
-    try {
-      // A feed without a config takes no more mail
-      await emailStorage.delete(`feed:${feedId}:config`);
-      if (await purgeFeedKeys(emailStorage, feedId)) {
-        deletedFeedIds.push(feedId);
-        continue;
-      }
-      console.error(`Could not delete every key of feed ${feedId}`);
-    } catch (error) {
-      console.error("Error deleting feed:", feedId, error);
-    }
-    failedFeedIds.push(feedId);
-  }
-
+  feedId: string,
+): Promise<boolean> {
   try {
-    await removeFeedsFromList(emailStorage, deletedFeedIds);
+    // A feed without a config takes no more mail
+    await emailStorage.delete(`feed:${feedId}:config`);
+    if (!(await purgeFeedKeys(emailStorage, feedId))) {
+      console.error(`Could not delete every key of feed ${feedId}`);
+      return false;
+    }
+    await removeFeedFromList(emailStorage, feedId);
+    return true;
   } catch (error) {
-    console.error("Error removing feeds from the list:", error);
-    failedFeedIds.push(...deletedFeedIds);
-    deletedFeedIds = [];
+    console.error("Error deleting feed:", feedId, error);
+    return false;
   }
-
-  return { deletedFeedIds, failedFeedIds };
 }
 
 const DELETE_INCOMPLETE_ERROR =
@@ -1666,76 +983,14 @@ const DELETE_INCOMPLETE_ERROR =
 app.post("/feeds/:feedId/delete", async (c) => {
   const env = c.env as unknown as Env;
   const feedId = c.req.param("feedId");
-  const view = c.req.query("view") === "table" ? "table" : "list";
   const wantsJson = acceptsJson(c);
 
-  const { failedFeedIds } = await deleteFeeds(env.EMAIL_STORAGE, [feedId]);
-  if (failedFeedIds.length > 0) {
+  if (!(await deleteFeed(env.EMAIL_STORAGE, feedId))) {
     return wantsJson
       ? c.json({ ok: false, error: DELETE_INCOMPLETE_ERROR }, 500)
       : c.text(DELETE_INCOMPLETE_ERROR, 500);
   }
-  return wantsJson
-    ? c.json({ ok: true, feedId })
-    : c.redirect(`/admin?view=${view}`);
-});
-
-// Bulk delete feeds selected in the dashboard
-app.post("/feeds/bulk-delete", async (c) => {
-  const env = c.env as unknown as Env;
-  const emailStorage = env.EMAIL_STORAGE;
-
-  try {
-    const body = (await c.req.json().catch(() => null)) as {
-      feedIds?: unknown;
-    } | null;
-
-    const rawIds = Array.isArray(body?.feedIds) ? body?.feedIds : [];
-    const parsedFeedIds = Array.from(
-      new Set(rawIds.map((value) => String(value)).filter(Boolean)),
-    );
-
-    if (parsedFeedIds.length === 0) {
-      return c.json({ ok: false, error: "No feeds were selected." }, 400);
-    }
-
-    // The UI batches requests; cap to avoid accidental huge deletes in one request.
-    if (parsedFeedIds.length > 50) {
-      return c.json(
-        {
-          ok: false,
-          error:
-            "Too many feedIds for a single request. Please delete in smaller batches.",
-        },
-        413,
-      );
-    }
-
-    const { deletedFeedIds, failedFeedIds } = await deleteFeeds(
-      emailStorage,
-      parsedFeedIds,
-    );
-
-    return c.json({
-      ok: failedFeedIds.length === 0,
-      deletedFeedIds,
-      failedFeedIds,
-      failures: failedFeedIds.map((feedId) => ({
-        feedId,
-        error: DELETE_INCOMPLETE_ERROR,
-      })),
-    });
-  } catch (error) {
-    console.error("Error bulk deleting feeds:", error);
-    return c.json(
-      {
-        ok: false,
-        error:
-          "Server error while deleting feeds. This can happen if Cloudflare is rate-limiting requests or if the Worker hit a plan quota. Please try again.",
-      },
-      500,
-    );
-  }
+  return wantsJson ? c.json({ ok: true, feedId }) : c.redirect("/admin");
 });
 
 // View all emails for a feed
@@ -2827,24 +2082,21 @@ async function updateFeedInList(
   }
 }
 
-async function removeFeedsFromList(
+async function removeFeedFromList(
   emailStorage: KVNamespace,
-  feedIds: string[],
+  feedId: string,
 ): Promise<void> {
-  if (feedIds.length === 0) return;
-
   const feedListKey = "feeds:list";
   const feedList = (await emailStorage.get(feedListKey, {
     type: "json",
   })) as FeedList | null;
   if (!feedList) return;
 
-  const toRemove = new Set(feedIds);
   await emailStorage.put(
     feedListKey,
     JSON.stringify({
       ...feedList,
-      feeds: feedList.feeds.filter((feed) => !toRemove.has(feed.id)),
+      feeds: feedList.feeds.filter((feed) => feed.id !== feedId),
     }),
   );
 }
