@@ -93,6 +93,7 @@ Notes:
 - Table columns are resizable and sortable; widths persist per-browser via localStorage.
 - **Select Results** selects all rows currently shown by the search filter; **Clear Selection** unselects everything.
 - Bulk deletes are performed asynchronously (batched requests) so the UI stays responsive.
+- Deleting a feed removes every `feed:<feedId>:` key in the request. It stays in `feeds:list` until all are gone, so a second delete continues one that hit a KV limit.
 - Avoid wildcard deletion; prefer search + small batches to reduce risk of deleting legitimate feeds.
 
 ## Cloudflare/Wrangler conventions

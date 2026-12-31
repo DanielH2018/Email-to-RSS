@@ -14,6 +14,7 @@ Email-to-RSS keeps the same workflow while avoiding shared domains and shared da
 
 - One-click feed creation from an admin dashboard
 - Bulk feed/email deletion from the admin dashboard (safe checkbox-based flow)
+- Deleting a feed also deletes its stored emails
 - Inline double-confirm delete interactions with toast feedback in the admin dashboard
 - Resizable + sortable table columns in the admin dashboard (Table view)
 - Unique newsletter addresses per feed (for example `apple.mountain.42@yourdomain.com`)
@@ -106,6 +107,10 @@ npm run build
 - **Large emails:** the feed links to an email of more than 500,000 characters instead of including it. Past 4,000,000 characters the end is cut off, and the item says so.
 - **Lost entries:** KV has no locking, so two emails that arrive together can drop each other from the feed's list. The Worker lists a dropped email again when the next email for that feed arrives. Emails stored before they had IDs stay as they are.
 - **Refused emails:** ForwardEmail returns an email to its sender when no recipient is a feed (404) or the sender is not allowed (403). It retries after any other failure.
+
+## Deleting a feed with many emails
+
+A delete removes the feed's stored emails in the same request. Cloudflare lets one request make 1,000 KV operations, which is enough for about 980 emails. The free plan also allows 1,000 KV deletes a day. A delete that reaches a limit reports an error and leaves the feed on the dashboard: delete it again to remove the rest, the next day if the daily quota ran out.
 
 ## Configuration notes
 

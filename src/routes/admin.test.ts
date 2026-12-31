@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { Hono } from "hono";
 import app from "./admin";
 import { createMockEnv } from "../test/setup";
@@ -387,6 +387,81 @@ describe("Admin Routes", () => {
           feeds: Array<{ id: string; title: string }>;
         } | null;
         expect(feedListAfter?.feeds.length).toBe(0);
+      });
+    });
+
+    describe("Deleting a feed's stored mail", () => {
+      const FEED_ID = "apple.mountain.42";
+
+      // More keys than one page of the listing holds
+      const seedFeed = async () => {
+        const kv = mockEnv.EMAIL_STORAGE;
+        await kv.put(`feed:${FEED_ID}:config`, JSON.stringify({ title: "A" }));
+        await kv.put(`feed:${FEED_ID}:metadata`, `{"emails":[]}`);
+        for (let i = 0; i < 150; i++) {
+          await kv.put(`feed:${FEED_ID}:${1000 + i}`, "{}");
+        }
+        await kv.put(
+          "feeds:list",
+          JSON.stringify({ feeds: [{ id: FEED_ID, title: "A" }] }),
+        );
+      };
+      const keysLeft = async () =>
+        (await mockEnv.EMAIL_STORAGE.list({ prefix: `feed:${FEED_ID}:` })).keys;
+      const listedFeeds = async () =>
+        ((await mockEnv.EMAIL_STORAGE.get("feeds:list", "json")) as any).feeds;
+
+      const deleteOne = async () =>
+        request(`/admin/feeds/${FEED_ID}/delete`, {
+          method: "POST",
+          headers: {
+            Cookie: await loginAndGetCookie(),
+            Accept: "application/json",
+          },
+        });
+      const deleteSelected = async () =>
+        request("/admin/feeds/bulk-delete", {
+          method: "POST",
+          headers: {
+            Cookie: await loginAndGetCookie(),
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ feedIds: [FEED_ID] }),
+        });
+
+      it.each([
+        ["one feed", deleteOne],
+        ["selected feeds", deleteSelected],
+      ])("removes all of it when deleting %s", async (_, deleteFeed) => {
+        await seedFeed();
+
+        const res = await deleteFeed();
+
+        expect(await res.json()).toMatchObject({ ok: true });
+        expect(await keysLeft()).toEqual([]);
+        expect(await listedFeeds()).toEqual([]);
+      });
+
+      it("keeps a feed listed until a repeated delete has removed it all", async () => {
+        await seedFeed();
+        const kv = mockEnv.EMAIL_STORAGE;
+        const realDelete = kv.delete.bind(kv);
+        const limitReached = vi
+          .spyOn(kv, "delete")
+          .mockImplementation(async (key) => {
+            if (key.endsWith(":1120")) throw new Error("KV limit reached");
+            await realDelete(key);
+          });
+
+        const res = await deleteOne();
+
+        expect(res.status).toBe(500);
+        expect(await listedFeeds()).toHaveLength(1);
+
+        limitReached.mockRestore();
+        expect((await deleteOne()).status).toBe(200);
+        expect(await keysLeft()).toEqual([]);
+        expect(await listedFeeds()).toEqual([]);
       });
     });
 

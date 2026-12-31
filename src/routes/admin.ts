@@ -45,15 +45,6 @@ function shownAddress(
     : "No address yet: make one on the feed's Emails page";
 }
 
-function waitUntilSafe(c: Context, promise: Promise<unknown>) {
-  // Hono throws when ExecutionContext isn't present (ex: Node unit tests).
-  try {
-    c.executionCtx.waitUntil(promise);
-  } catch {
-    // ignore
-  }
-}
-
 function acceptsJson(c: Context): boolean {
   return (c.req.header("Accept") || "").includes("application/json");
 }
@@ -1283,7 +1274,7 @@ app.get("/", async (c) => {
 	          return confirm(
 	            'Delete ' +
 	              selected +
-	              ' selected feed(s)? This disables the feeds immediately. Stored emails are cleaned up best-effort and may take a while.' +
+	              ' selected feed(s) and all their stored emails?' +
 	              extra,
 	          );
 	        }
@@ -1761,142 +1752,83 @@ async function deleteKeysWithConcurrency(
   return { ok, failed };
 }
 
-async function deleteFeedFast(
+/**
+ * Delete every key that a feed stores, one page of the listing at a time.
+ * Returns false when a delete fails, which is how KV reports a used-up limit.
+ */
+async function purgeFeedKeys(
   emailStorage: KVNamespace,
   feedId: string,
 ): Promise<boolean> {
-  const result = await deleteFeedFastDetailed(emailStorage, feedId);
-  return result.ok;
-}
-
-type DeleteFeedFastResult = {
-  // "ok" means the feed is deactivated (config deleted). Metadata is best-effort.
-  ok: boolean;
-  configDeleted: boolean;
-  metadataDeleted: boolean;
-  errors: string[];
-};
-
-async function deleteFeedFastDetailed(
-  emailStorage: KVNamespace,
-  feedId: string,
-): Promise<DeleteFeedFastResult> {
-  const feedConfigKey = `feed:${feedId}:config`;
-  const feedMetadataKey = `feed:${feedId}:metadata`;
-
-  const errors: string[] = [];
-  let configDeleted = false;
-  let metadataDeleted = false;
-
-  try {
-    await emailStorage.delete(feedConfigKey);
-    configDeleted = true;
-  } catch (error) {
-    errors.push(`config delete failed: ${String(error)}`);
-  }
-
-  // Best-effort: if config is gone the feed is effectively disabled.
-  try {
-    await emailStorage.delete(feedMetadataKey);
-    metadataDeleted = true;
-  } catch (error) {
-    errors.push(`metadata delete failed: ${String(error)}`);
-  }
-
-  return { ok: configDeleted, configDeleted, metadataDeleted, errors };
-}
-
-async function purgeFeedKeysStep(
-  emailStorage: KVNamespace,
-  feedId: string,
-  options: { cursor?: string; limit?: number } = {},
-): Promise<{
-  deletedKeys: string[];
-  failedKeys: string[];
-  cursor: string;
-  listComplete: boolean;
-}> {
   const prefix = `feed:${feedId}:`;
-  const limit = Math.min(
-    1000,
-    Math.max(1, Math.floor(options.limit || 100)),
-  );
-  const cursor = options.cursor || undefined;
-
-  const listed = await emailStorage.list({ prefix, cursor, limit });
-  const keys = (listed.keys || []).map((k) => k.name);
-  const { ok, failed } = await deleteKeysWithConcurrency(emailStorage, keys, 35);
-
-  return {
-    deletedKeys: ok,
-    failedKeys: failed,
-    cursor: listed.cursor || "",
-    listComplete: !!listed.list_complete,
-  };
+  let cursor: string | undefined;
+  do {
+    const page = await emailStorage.list({ prefix, cursor, limit: 100 });
+    const keys = page.keys.map((entry) => entry.name);
+    const { failed } = await deleteKeysWithConcurrency(emailStorage, keys, 35);
+    if (failed.length > 0) return false;
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+  return true;
 }
+
+/**
+ * Delete feeds with all their stored emails. A feed leaves the dashboard only
+ * when nothing of it is left, so deleting it again continues a delete that
+ * stopped part way.
+ */
+async function deleteFeeds(
+  emailStorage: KVNamespace,
+  feedIds: string[],
+): Promise<{ deletedFeedIds: string[]; failedFeedIds: string[] }> {
+  let deletedFeedIds: string[] = [];
+  const failedFeedIds: string[] = [];
+
+  for (const feedId of feedIds) {
+    try {
+      // A feed without a config takes no more mail
+      await emailStorage.delete(`feed:${feedId}:config`);
+      if (await purgeFeedKeys(emailStorage, feedId)) {
+        deletedFeedIds.push(feedId);
+        continue;
+      }
+      console.error(`Could not delete every key of feed ${feedId}`);
+    } catch (error) {
+      console.error("Error deleting feed:", feedId, error);
+    }
+    failedFeedIds.push(feedId);
+  }
+
+  try {
+    await removeFeedsFromList(emailStorage, deletedFeedIds);
+  } catch (error) {
+    console.error("Error removing feeds from the list:", error);
+    failedFeedIds.push(...deletedFeedIds);
+    deletedFeedIds = [];
+  }
+
+  return { deletedFeedIds, failedFeedIds };
+}
+
+const DELETE_INCOMPLETE_ERROR =
+  "Could not delete the whole feed. Delete it again to remove the rest.";
 
 // Delete feed
 app.post("/feeds/:feedId/delete", async (c) => {
   const env = c.env as unknown as Env;
-  const emailStorage = env.EMAIL_STORAGE;
   const feedId = c.req.param("feedId");
   const view = c.req.query("view") === "table" ? "table" : "list";
   const wantsJson = acceptsJson(c);
 
-  try {
-    await deleteFeedFast(emailStorage, feedId);
-    await removeFeedFromList(emailStorage, feedId);
-
-    // Best-effort cleanup in the background so the request stays fast.
-    // Use the UI purge endpoint for full, user-visible progress.
-    waitUntilSafe(c, purgeFeedKeysStep(emailStorage, feedId));
-    if (wantsJson) {
-      return c.json({ ok: true, feedId });
-    }
-    return c.redirect(`/admin?view=${view}`);
-  } catch (error) {
-    console.error("Error deleting feed:", error);
-    if (wantsJson) {
-      return c.json({ ok: false, error: "Error deleting feed. Please try again." }, 400);
-    }
-    return c.text("Error deleting feed. Please try again.", 400);
+  const { failedFeedIds } = await deleteFeeds(env.EMAIL_STORAGE, [feedId]);
+  if (failedFeedIds.length > 0) {
+    return wantsJson
+      ? c.json({ ok: false, error: DELETE_INCOMPLETE_ERROR }, 500)
+      : c.text(DELETE_INCOMPLETE_ERROR, 500);
   }
-});
-
-// Purge all keys for a feed in small steps (used by the admin UI after deleting feeds).
-app.post("/feeds/:feedId/purge", async (c) => {
-  const env = c.env as unknown as Env;
-  const emailStorage = env.EMAIL_STORAGE;
-  const feedId = c.req.param("feedId");
-
-  try {
-    const body = (await c.req.json().catch(() => null)) as {
-      cursor?: unknown;
-      limit?: unknown;
-    } | null;
-
-    const cursor = body?.cursor ? String(body.cursor) : undefined;
-    // Keep purge requests small to avoid Cloudflare per-request limits.
-    const limit = Number.isFinite(Number(body?.limit))
-      ? Number(body?.limit)
-      : 100;
-
-    const step = await purgeFeedKeysStep(emailStorage, feedId, {
-      cursor,
-      limit,
-    });
-
-    return c.json({
-      ok: step.failedKeys.length === 0,
-      deletedCount: step.deletedKeys.length,
-      failedCount: step.failedKeys.length,
-      cursor: step.cursor,
-      listComplete: step.listComplete,
-    });
-  } catch (error) {
-    console.error("Error purging feed keys:", error);
-    return c.json({ ok: false, error: "Error purging feed keys" }, 500);
-  }
+  return wantsJson
+    ? c.json({ ok: true, feedId })
+    : c.redirect(`/admin?view=${view}`);
 });
 
 // Bulk delete feeds selected in the dashboard
@@ -1930,61 +1862,19 @@ app.post("/feeds/bulk-delete", async (c) => {
       );
     }
 
-    const okIds: string[] = [];
-    const failures: Array<{ feedId: string; error: string }> = [];
-    const warnings: Array<{ feedId: string; warning: string }> = [];
-
-    // Keep this request intentionally small/cheap (the UI already batches calls).
-    for (const feedId of parsedFeedIds) {
-      try {
-        const result = await deleteFeedFastDetailed(emailStorage, feedId);
-        if (!result.ok) {
-          failures.push({
-            feedId,
-            error:
-              result.errors.join("; ") ||
-              "Failed to delete feed config (feed may still be active).",
-          });
-          continue;
-        }
-
-        if (!result.metadataDeleted) {
-          warnings.push({
-            feedId,
-            warning:
-              "Feed config deleted, but metadata cleanup failed. This is usually safe, but storage cleanup may be incomplete.",
-          });
-        }
-
-        okIds.push(feedId);
-      } catch (error) {
-        console.error("Error bulk deleting feed:", feedId, error);
-        failures.push({ feedId, error: String(error) });
-      }
-    }
-
-    const deletedFeedIds = await removeFeedsFromListBulk(emailStorage, okIds);
-
-    // If config deletion succeeded but list removal didn't, surface it explicitly.
-    const removed = new Set(deletedFeedIds);
-    okIds.forEach((feedId) => {
-      if (!removed.has(feedId)) {
-        failures.push({
-          feedId,
-          error:
-            "Feed config deleted, but failed to remove it from feeds:list. Refresh and try again.",
-        });
-      }
-    });
-
-    const failedFeedIds = Array.from(new Set(failures.map((f) => f.feedId)));
+    const { deletedFeedIds, failedFeedIds } = await deleteFeeds(
+      emailStorage,
+      parsedFeedIds,
+    );
 
     return c.json({
       ok: failedFeedIds.length === 0,
       deletedFeedIds,
       failedFeedIds,
-      failures,
-      warnings,
+      failures: failedFeedIds.map((feedId) => ({
+        feedId,
+        error: DELETE_INCOMPLETE_ERROR,
+      })),
     });
   } catch (error) {
     console.error("Error bulk deleting feeds:", error);
@@ -3367,54 +3257,26 @@ async function updateFeedInList(
   }
 }
 
-async function removeFeedsFromListBulk(
+async function removeFeedsFromList(
   emailStorage: KVNamespace,
   feedIds: string[],
-): Promise<string[]> {
-  try {
-    const feedListKey = "feeds:list";
-    const feedList = ((await emailStorage.get(feedListKey, {
-      type: "json",
-    })) as FeedList | null) || { feeds: [] };
+): Promise<void> {
+  if (feedIds.length === 0) return;
 
-    const toRemove = new Set(feedIds.filter(Boolean));
-    if (toRemove.size === 0) {
-      return [];
-    }
+  const feedListKey = "feeds:list";
+  const feedList = (await emailStorage.get(feedListKey, {
+    type: "json",
+  })) as FeedList | null;
+  if (!feedList) return;
 
-    const removed: string[] = [];
-    const nextFeeds: FeedListItem[] = [];
-
-    for (const feed of feedList.feeds) {
-      if (toRemove.has(feed.id)) {
-        removed.push(feed.id);
-        continue;
-      }
-      nextFeeds.push(feed);
-    }
-
-    if (removed.length === 0) {
-      return [];
-    }
-
-    feedList.feeds = nextFeeds;
-
-    // Store updated list
-    await emailStorage.put(feedListKey, JSON.stringify(feedList));
-    return removed;
-  } catch (error) {
-    console.error("Error removing feed from list:", error);
-    return [];
-  }
-}
-
-// Helper function to remove a feed from the list of all feeds
-async function removeFeedFromList(
-  emailStorage: KVNamespace,
-  feedId: string,
-): Promise<boolean> {
-  const removed = await removeFeedsFromListBulk(emailStorage, [feedId]);
-  return removed.includes(feedId);
+  const toRemove = new Set(feedIds);
+  await emailStorage.put(
+    feedListKey,
+    JSON.stringify({
+      ...feedList,
+      feeds: feedList.feeds.filter((feed) => !toRemove.has(feed.id)),
+    }),
+  );
 }
 
 // Export the Hono app
